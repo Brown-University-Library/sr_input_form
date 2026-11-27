@@ -2,6 +2,8 @@
 
 This file defines the canonical coding directives for this repository.
 
+Keep this file within 300 lines, including blank lines. Trim repeated guidance first so the project-specific instructions and index stay useful.
+
 If other instruction files exist and conflict with this file, follow this file and treat the others as stale.
 
 ## Table of contents
@@ -13,6 +15,7 @@ If other instruction files exist and conflict with this file, follow this file a
 - [Front-end change guidance](#front-end-change-guidance)
 - [Tests](#tests)
 - [Change workflow expectations](#change-workflow-expectations)
+- [Privacy and publication](#privacy-and-publication)
 - [If instructions are missing or ambiguous](#if-instructions-are-missing-or-ambiguous)
 - [Agent project index](#agent-project-index)
 
@@ -90,6 +93,7 @@ If other instruction files exist and conflict with this file, follow this file a
 ### View-layer responsibilities
 
 - `disa_app/views.py` should contain only view functions that directly handle endpoints listed in `config/urls.py`.
+- Use function-based views for new application endpoints. Django handles the admin routes and the root redirect directly in `config/urls.py`.
 - Views should parse request input, perform minimal validation, delegate substantive work to `disa_app/lib/`, and create the response.
 
 ### Business logic placement
@@ -123,12 +127,32 @@ If other instruction files exist and conflict with this file, follow this file a
 3. Update tests and run `uv run ./run_tests.py` against the generated test fixtures.
 4. If tests cannot run, state the reason and the exact command that remains to be run.
 
+### Git and GitHub actions
+
+- Work locally from the user's request. Leave changes uncommitted for review unless the user explicitly asks you to create or amend a commit for those changes.
+- Push changes, create or edit an issue, post a comment or review, and open or merge a pull request only when the user's instructions cover that action.
+- Leave an issue open unless the user asks you to close that specific issue. Use ordinary references such as `Refs #123` in commit messages and pull requests. Before merging, check whether GitHub would also close a linked issue. If the user hasn't authorized that closure, leave the merge pending.
+
+### Writing on GitHub
+
+- Identify Codex as the author of every GitHub post or edit. Begin new issue descriptions with `Created by Codex at the user's request.` Begin issue comments with `Codex response` and say whether you are answering a question, proposing a change, or reporting completed work.
+- Read the issue and its comments before replying. Summarize the user's request in fresh wording. Attribute the request to the user and distinguish Codex's proposals from decisions the user has made.
+- In work reports, name the files changed and the checks actually run. Say whether the changes are local, committed, or pushed, and what still needs review.
+- Use a structured body field when available. For multiline text with `gh`, use a temporary file and `--body-file`. After posting or editing, read back the text, verify the attribution, and return the direct link. If a post appears to have failed, check whether it was published before retrying.
+
 ### Commit messages
 
-- Do not commit on your own. Use the bullets below only when asked to prepare commits and commit.
 - Group related files into focused commits; do not require a separate commit for every file.
 - Keep each commit message brief, with no more than ten words.
 - Write messages in the present tense so they complete the phrase "This commit..." Begin with a fitting verb such as "Adds," "Implements," or "Updates."
+
+## Privacy and publication
+
+- These rules cover tracked files, agent notes, GitHub posts and edits, commit messages, and attachments in both public and private repositories. Permission to inspect local files, conversations, and tool output is for the requested work. Keep sensitive working notes outside Git.
+- Write a fresh summary for repository posts. Keep private conversation excerpts, raw logs, tracebacks, and configuration out of them. Use generic descriptions, relative paths, or variable names in examples. Omit credentials, tokens, session data, personal information, hostnames, server IP addresses, private endpoints, and full server filesystem paths.
+- Discuss suspected security problems privately with the user. In repository updates, describe the general improvement and what you checked. Keep details about affected systems and ways to exploit a weakness private.
+- Before publishing, review the exact text, links, screenshots, and attachments together. If you are unsure what they reveal, show the user sanitized wording in the private conversation and wait for confirmation of that wording. When the user has authorized the post and the content is safe, proceed.
+- Keep server deployment instructions, including references to deployment caller scripts, outside READMEs.
 
 ## If instructions are missing or ambiguous
 
@@ -152,4 +176,4 @@ If other instruction files exist and conflict with this file, follow this file a
 - `disa_app/tests/sqlalchemy_fixture_builder.py`: creates the SQLAlchemy schema and synthetic rows required by tests.
 - `disa_app/static/data/`: generated browse and denormalized JSON files; large generated files are ignored.
 - `pyproject.toml` and `uv.lock`: authoritative dependency declarations for Docker, local, and server work.
-- The enclosing outer directory contains `.env`, databases, logs, caches, and the deployment caller. Do not copy sensitive outer-directory values into this public repository.
+- The enclosing outer directory contains `.env`, databases, logs, caches, and the deployment caller. Handle material from that directory according to [Privacy and publication](#privacy-and-publication).
