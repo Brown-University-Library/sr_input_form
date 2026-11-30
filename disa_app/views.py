@@ -274,8 +274,6 @@ def add_research_assistant(request):
     request.exception_reporter_filter = user_pass_auth.CredentialErrorFilter()
     if not can_coordinate(request.user):
         return HttpResponseForbidden('Coordinator access is required.')
-    if not request.is_secure():
-        return HttpResponseForbidden('Open this page using HTTPS.')
     context = {'directory_form': DirectoryForm(auto_id='shib_%s'), 'password_form': PasswordAccountForm()}
     action = ''
     if request.method == 'POST':

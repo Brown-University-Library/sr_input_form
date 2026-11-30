@@ -88,14 +88,16 @@ class AccountFormTests(TestCase):
 
     def test_only_coordinators_and_superusers_can_use_form(self):
         """
-        Checks HTTPS, CSRF and direct access to every action before any lookup or write.
+        Checks coordinator access on HTTP and HTTPS, CSRF and direct access to every action.
         """
-        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertContains(self.client.get(self.url), 'Add research assistant')
         self.assertContains(self.client.get(self.url, secure=True), 'Add research assistant')
         csrf_client = Client(enforce_csrf_checks=True)
         csrf_client.force_login(self.actor)
         self.assertEqual(csrf_client.post(self.url, {'action': 'shib'}, secure=True).status_code, 403)
         self.actor.groups.clear()
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {'action': 'shib', 'email': self.brown}).status_code, 403)
         for action in ('password', 'suggest', 'regenerate', 'accept', 'shib', 'create_shib', 'resend'):
             self.assertEqual(self.post(action).status_code, 403)
         self.actor.is_superuser = True
@@ -106,14 +108,50 @@ class AccountFormTests(TestCase):
         self.assertEqual(self.client.get(self.url, secure=True).status_code, 403)
         self.lookup.assert_not_called()
 
+    @override_settings(ALLOWED_HOSTS=['localhost'], RA_LOGIN_URL='http://localhost:8000/login/')
+    def test_password_signup_over_local_http(self):
+        """
+        Checks a coordinator can create an account over local HTTP with the form's CSRF token.
+        """
+        client = Client(enforce_csrf_checks=True, HTTP_HOST='localhost:8000')
+        client.force_login(self.actor)
+        page = client.get(self.url)
+        self.assertContains(page, 'Add research assistant')
+        fields = {'action': 'password', **self.fields}
+        self.assertEqual(client.post(self.url, fields).status_code, 403)
+        csrf = str(page.context['csrf_token'])
+        preview = client.post(self.url, {**fields, 'csrfmiddlewaretoken': csrf})
+        self.assertContains(preview, 'Suggested password')
+        chosen = preview.context['password']
+        result = client.post(
+            self.url,
+            {
+                'action': 'accept',
+                'token': preview.context['token'],
+                'password': chosen,
+                'csrfmiddlewaretoken': csrf,
+            },
+        )
+        self.assertContains(result, 'http://localhost:8000/login/')
+        self.assertTrue(User.objects.get(email=self.email).check_password(chosen))
+
+    @override_settings(RA_LOGIN_URL='http://editor.example.org/login/')
+    def test_remote_welcome_link_requires_https(self):
+        """
+        Checks that a remote HTTP login link stops the form before an account is created.
+        """
+        self.assertContains(self.post('password', **self.fields), 'Use HTTPS on servers')
+        self.assertFalse(User.objects.filter(email=self.email).exists())
+
+    @override_settings(RA_LOGIN_URL='http://127.0.0.1:8000/login/')
     def test_shib_confirm_notify_replay_and_login(self):
         """
         Checks the exact lookup, directory identity, welcome recipients, repeated submission and callback.
         """
-        review = self.post('shib', email=self.brown)
+        review = self.client.post(self.url, {'action': 'shib', 'email': self.brown})
         self.assertContains(review, 'sample-ra-id@brown.edu')
         self.assertFalse(User.objects.filter(email=self.brown).exists())
-        result = self.post('create_shib', token=review.context['token'])
+        result = self.client.post(self.url, {'action': 'create_shib', 'token': review.context['token']})
         self.assertContains(result, 'mail service accepted')
         self.lookup.assert_called_with(
             'https://directory.example.org/api/v1/lookup/',
@@ -133,7 +171,7 @@ class AccountFormTests(TestCase):
         self.assertEqual(mail.outbox[0].to, [self.brown])
         self.assertEqual(mail.outbox[0].cc, ['coordinator@example.org'])
         self.assertIn('Brown Shibboleth Login', mail.outbox[0].body)
-        self.assertIn('https://editor.example.org/login/', mail.outbox[0].body)
+        self.assertIn('http://127.0.0.1:8000/login/', mail.outbox[0].body)
         self.client.logout()
         attributes: Dict[str, Any] = {
             'Shib-Session-ID': 'sample-session',

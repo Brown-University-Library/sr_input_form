@@ -2,6 +2,7 @@
 
 import logging
 from dataclasses import asdict
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -35,9 +36,10 @@ def login_url() -> str:
     """
     url = settings.RA_LOGIN_URL
     try:
-        URLValidator(schemes=['https'])(url)
-    except ValidationError:
-        raise AccountProblem('Ask a developer to configure the HTTPS editor login URL.') from None
+        local = urlsplit(url).hostname in ('localhost', '127.0.0.1', '::1')
+        URLValidator(schemes=['http', 'https'] if local else ['https'])(url)
+    except (ValueError, ValidationError):
+        raise AccountProblem('Configure the editor login URL. Use HTTPS on servers or HTTP on localhost.') from None
     return url
 
 
