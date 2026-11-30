@@ -68,7 +68,7 @@ docker compose up --build
 
 The webapp then starts while a background job generates browse data, producing many location-related messages. You can use the webapp while those messages continue. Try opening <http://127.0.0.1:8000/info/> or <http://127.0.0.1:8000/version/> in your browser. A benefit of the `version` url is that you can confirm you're on the branch and commit you expect. If the url you try isn’t available yet, wait briefly and refresh. You can also wait for the initial flood of messages to subside, although the terminal may continue logging your browser activity. 
 
-Docker creates the working directories and copies `sample_dot_env.txt` to `../docker/.env` if that file is missing.
+Docker creates the working directories and copies `example.env` to `../docker/.env` if that file is missing.
 
 Press **Control-C in this terminal when you want to stop the app**. This stops the web app and its supporting services. To run checks or other commands while the app is running, open a second terminal as described below.
 
@@ -86,7 +86,7 @@ cd ./sr_input_form_stuff/
 git clone git@github.com:Brown-University-Library/sr_input_form.git
 cd ./sr_input_form/
 mkdir -p ../DBs ../logs ../cache_dir
-cp -n sample_dot_env.txt ../.env
+cp -n example.env ../.env
 ```
 
 The `cp -n` command preserves an existing `.env`. Edit `../.env` before continuing: the shared sample uses Docker's MySQL connection by default. For a local SQLAlchemy SQLite database, replace its `DISA_DJ__DATABASE_URL` assignment with:
