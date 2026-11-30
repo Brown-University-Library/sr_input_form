@@ -32,6 +32,7 @@ urlpatterns = [
 
     re_path( r'^editor/person/$', views.edit_person, name='edit_person_root_url' ),
     re_path( r'^editor/person/(?P<rfrnt_id>.*)/$', views.edit_person, name='edit_person_url' ),
+    re_path(r'^editor/research_assistants/add/$', views.add_research_assistant, name='add_research_assistant'),
     re_path( r'^editor/$', views.editor_index, name='editor_index_url' ),
     re_path( r'^record/relationships/(?P<rec_id>.*)/$', views.edit_relationships, name='edit_relationships_url' ),
 

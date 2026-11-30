@@ -251,6 +251,12 @@ CACHES = {
 }
 
 
+## Optional until the coordinator form is configured for this environment.
+RA_DIRECTORY_URL = os.environ.get('DISA_DJ__RA_DIRECTORY_URL', '')
+RA_DIRECTORY_TOKEN = os.environ.get('DISA_DJ__RA_DIRECTORY_TOKEN', '')
+RA_LOGIN_URL = os.environ.get('DISA_DJ__RA_LOGIN_URL', '')
+RA_WELCOME_FROM = os.environ.get('DISA_DJ__RA_WELCOME_FROM', '')
+RA_COORDINATOR_EMAIL = os.environ.get('DISA_DJ__RA_COORDINATOR_EMAIL', '')
 RA_SHARED_MYSQL = json.loads(os.environ.get('DISA_DJ__RA_SHARED_MYSQL_JSON', 'false'))
 RA_LOCAL_SHIB = json.loads(os.environ.get('DISA_DJ__RA_LOCAL_SHIB_JSON', 'false'))
 

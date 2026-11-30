@@ -1,7 +1,12 @@
 """Coordinate account writes and look up the existing contributor records."""
 
 import re
+import sqlite3
+import tempfile
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
 from functools import lru_cache
+from pathlib import Path
 from typing import List, Optional
 
 from django.conf import settings
@@ -10,7 +15,45 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine.url import URL, make_url
 
 from disa_app import settings_app
-from disa_app.lib.ra_identity import AccountProblem
+from disa_app.lib.ra_identity import AccountProblem, Person
+from disa_app.models import UserProfile
+
+BUSY = 'Another account update is in progress. Please try again.'
+
+
+@contextmanager
+def account_lock():
+    """
+    Holds one lock across all commits for this installation, including separate database writes.
+    Called by: ra_workflow password and Shibboleth operations
+    """
+    if connection.vendor == 'mysql':
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT GET_LOCK('stolen_relations_ra_accounts', 5)")
+            if cursor.fetchone()[0] != 1:
+                raise AccountProblem(BUSY)
+            try:
+                yield
+            finally:
+                cursor.execute("SELECT RELEASE_LOCK('stolen_relations_ra_accounts')")
+    elif connection.vendor == 'sqlite':
+        name = str(connection.settings_dict['NAME'])
+        if name == ':memory:' or name.startswith('file:memory'):
+            path = Path(tempfile.gettempdir()) / 'stolen-relations-test-ra.lock'
+        else:
+            path = Path(name).resolve().with_suffix('.ra.lock')
+        ## A separate file lets this lock span commits in both application databases.
+        with closing(sqlite3.connect(str(path), timeout=0)) as lock:
+            try:
+                lock.execute('BEGIN EXCLUSIVE')
+            except sqlite3.OperationalError as exc:
+                if 'locked' in str(exc).lower():
+                    raise AccountProblem(BUSY) from None
+                raise
+            yield
+    else:
+        raise AccountProblem('Ask a developer to configure account creation for this database.')
+
 
 @lru_cache(maxsize=1)
 def legacy_engine(database_url):
@@ -67,3 +110,41 @@ def contributor_ids(
     if email is not None and any(row[1].strip().lower() != value for row in rows):
         raise AccountProblem('A similar contributor email needs review. Ask a developer to verify the records.')
     return [int(row[0]) for row in rows]
+
+
+def verify_new_id(value) -> int:
+    """
+    Rejects an allocated ID already claimed by a profile or earlier edit before committing the contributor.
+    Called by: insert_contributor()
+    """
+    candidate = int(value)
+    with legacy_engine(settings_app.DB_URL).connect() as conn:
+        earlier_edit = conn.execute(
+            text('SELECT 1 FROM `5_reference_edits` WHERE user_id = :candidate LIMIT 1'), candidate=candidate
+        ).scalar()
+    if earlier_edit or UserProfile.objects.filter(old_db_id=candidate).exists():
+        raise AccountProblem(
+            'The newly allocated contributor ID already appears in a profile or edit. Ask a developer to review it.'
+        )
+    return candidate
+
+
+def insert_contributor(person: Person) -> int:
+    """
+    Inserts only the full name, email and creation time and returns the ID allocated by this insert.
+    Called by: create_account()
+    """
+    fields = '(name, email, created)'
+    values = {
+        'name': f'{person.first_name} {person.last_name}',
+        'email': person.email,
+        'created': datetime.now(timezone.utc).replace(tzinfo=None),
+    }
+    table = shared_table()
+    if table:
+        with connection.cursor() as cursor:
+            cursor.execute(f'INSERT INTO {table} {fields} VALUES (%s, %s, %s)', list(values.values()))
+            return verify_new_id(cursor.lastrowid)
+    with legacy_engine(settings_app.DB_URL).begin() as conn:
+        result = conn.execute(text(f'INSERT INTO `1_users` {fields} VALUES (:name, :email, :created)'), values)
+        return verify_new_id(result.lastrowid)

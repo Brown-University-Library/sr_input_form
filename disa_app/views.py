@@ -29,12 +29,15 @@ from disa_app.lib import view_editor_index_manager, view_edit_citation_manager  
 from disa_app.lib import view_info_manager
 from disa_app.lib import view_people_manager, view_person_manager, view_edit_referent_manager  # people
 from disa_app.lib import view_search_results_manager
-from disa_app.lib.ra_identity import AccountProblem
+from disa_app.lib import ra_workflow
+from disa_app.lib.account_profiles import can_coordinate
+from disa_app.lib.ra_identity import AccountProblem, DirectoryForm, PasswordAccountForm
 from disa_app.lib.shib_auth import editor_required, sign_in
+from django.db import transaction
 from django.http import HttpResponseForbidden
 from django.views.decorators.cache import never_cache
-from django.views.decorators.debug import sensitive_post_parameters
-from django.views.decorators.http import require_POST
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
+from django.views.decorators.http import require_http_methods, require_POST
 from django.conf import settings as project_settings
 from django.contrib.auth import logout as django_logout
 from django.urls import reverse
@@ -256,6 +259,41 @@ def user_pass_handler(request):
     request.exception_reporter_filter = user_pass_auth.CredentialErrorFilter()
     success = user_pass_auth.run_authentication(request)
     return HttpResponseRedirect(reverse('redesign_citations_url' if success else 'login_url'))
+
+
+@transaction.non_atomic_requests
+@never_cache
+@require_http_methods(['GET', 'POST'])
+@sensitive_post_parameters()
+@sensitive_variables()
+def add_research_assistant(request):
+    """
+    Checks coordinator access before displaying or processing an onboarding form.
+    Called by: add_research_assistant URL
+    """
+    request.exception_reporter_filter = user_pass_auth.CredentialErrorFilter()
+    if not can_coordinate(request.user):
+        return HttpResponseForbidden('Coordinator access is required.')
+    if not request.is_secure():
+        return HttpResponseForbidden('Open this page using HTTPS.')
+    context = {'directory_form': DirectoryForm(auto_id='shib_%s'), 'password_form': PasswordAccountForm()}
+    action = ''
+    if request.method == 'POST':
+        action = request.POST.get('action', '')
+        try:
+            if action in ('shib', 'create_shib', 'resend'):
+                context.update(ra_workflow.shib_step(request.user.pk, action, request.POST))
+            elif action in ('password', 'suggest', 'regenerate', 'accept'):
+                context.update(ra_workflow.password_step(request.user.pk, action, request.POST))
+            else:
+                return HttpResponseBadRequest('Choose an action on the account form.')
+        except AccountProblem as exc:
+            context['message'] = str(exc)
+            ra_workflow.audit(request.user.pk, None, action, 'stopped')
+        except Exception as exc:
+            ra_workflow.audit(request.user.pk, None, action, type(exc).__name__)
+            context['message'] = 'The update could not be confirmed. Look up the account again. If this continues, ask a developer to check.'
+    return render(request, 'research_assistant.html', context)
 
 
 # ===========================
@@ -884,6 +922,7 @@ def redesign_citations( request ):
         resp = HttpResponse( json.dumps(context, sort_keys=True, indent=2), content_type='application/json; charset=utf-8' )
     else:
         log.debug( 'building template response' )
+        context['can_coordinate'] = can_coordinate(request.user)
         resp = render( request, 'dashboard.html', context )
     return resp
 

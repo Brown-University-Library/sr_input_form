@@ -10,6 +10,7 @@
         <div class="card">
             <h2 class="card-header"><i class="fa-solid fa-circle-info"></i> Links</h2>
             <div class="card-body">
+                {% if can_coordinate %}<p><a href="{% url 'add_research_assistant' %}">Add research assistant</a></p>{% endif %}
                 <p><small>All of these links open in a new tab.</small></p>
                 <ul>
                     <li>
