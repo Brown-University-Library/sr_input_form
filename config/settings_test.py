@@ -21,3 +21,6 @@ DATABASES = {
         'NAME': ':memory:',
     },
 }
+
+RA_SHARED_MYSQL = False
+RA_LOCAL_SHIB = False

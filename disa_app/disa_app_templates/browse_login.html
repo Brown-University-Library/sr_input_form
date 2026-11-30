@@ -10,7 +10,7 @@
     <div class="mb-3"><label for="username_field_input" class="form-label">Username:</label>
         <input id="username_field_input" type="text" name="browse_login_username" value="{{ browse_login_username }}"></div>
     <div class="mb-3"><label for="password_field_input" class="form-label">Password:</label>
-        <input id="password_field_input" type="password" name="browse_login_password" value="{{ browse_login_password }}"></div>
+        <input id="password_field_input" type="password" name="browse_login_password" autocomplete="current-password"></div>
     <button class="btn btn-primary" id="browse_login_button" type="submit" value="Log in">Log in</button>
     {% if browse_login_error %}
     <div class="alert alert-danger">

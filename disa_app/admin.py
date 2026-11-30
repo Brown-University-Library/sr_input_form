@@ -1,6 +1,9 @@
 import json, logging
 
 from disa_app.models import UserProfile, MarkedForDeletion
+from disa_app.lib.account_profiles import sync_profile
+from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.models import User
 from django.contrib import admin
 from django.forms import ModelForm, ValidationError
 
@@ -50,5 +53,17 @@ class MarkedForDeletionAdmin(admin.ModelAdmin):
     form = MarkedForDeletionAdminForm
 
 
+class AccountAdmin(UserAdmin):
+    def save_model(self, request, obj, form, change):
+        """
+        Saves the linked profile in the same admin transaction as its owner.
+        Called by: Django admin changeform_view()
+        """
+        super().save_model(request, obj, form, change)
+        sync_profile(obj)
+
+
+admin.site.unregister(User)
+admin.site.register(User, AccountAdmin)
 admin.site.register( UserProfile, UserProfileAdmin )
 admin.site.register( MarkedForDeletion, MarkedForDeletionAdmin )

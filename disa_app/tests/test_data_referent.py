@@ -6,7 +6,7 @@ from operator import itemgetter
 import requests
 from disa_app import settings_app
 from disa_app.lib import view_search_results_manager
-from disa_app.models import UserProfile
+from disa_app.tests.editor import sign_in_editor
 from django.conf import settings as project_settings
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -23,6 +23,7 @@ class Client_Referent_API_Test( TestCase ):
     """ Checks `/entrant/1234/` api urls. """
 
     def setUp(self):
+        sign_in_editor(self.client)
         self.new_db_id = None
         self.post_resp_dct = {}
         self.delete_resp_dct = {}
@@ -193,6 +194,9 @@ class Client_Referent_Details_API_Test( TestCase ):
     #     put_response = self.client.put( put_url )  # will fail; no payload
     #     self.assertEqual( 400, put_response.status_code )
     #     self.assertTrue( b'Bad Request' in put_response.content )
+
+    def setUp(self):
+        sign_in_editor(self.client)
 
     def test_put_details_good(self):
         """ Checks good PUT to `http://127.0.0.1:8000/data/entrants/details/1234/`.

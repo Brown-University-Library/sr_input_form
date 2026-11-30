@@ -29,7 +29,12 @@ from disa_app.lib import view_editor_index_manager, view_edit_citation_manager  
 from disa_app.lib import view_info_manager
 from disa_app.lib import view_people_manager, view_person_manager, view_edit_referent_manager  # people
 from disa_app.lib import view_search_results_manager
-from disa_app.lib.shib_auth import shib_login  # decorator
+from disa_app.lib.ra_identity import AccountProblem
+from disa_app.lib.shib_auth import editor_required, sign_in
+from django.http import HttpResponseForbidden
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.http import require_POST
 from django.conf import settings as project_settings
 from django.contrib.auth import logout as django_logout
 from django.urls import reverse
@@ -61,10 +66,12 @@ def info( request ):
     return resp
 
 
+@sensitive_post_parameters()
 def browse_tabulator( request ):
     """ Displays tabulator page. """
+    request.exception_reporter_filter = user_pass_auth.CredentialErrorFilter()
+    request.session.pop('errant_browse_login_password', None)
     log.info( '\n\nstarting browse_tabulator()' )
-    log.debug( f'request.session.items(), ``{pprint.pformat(request.session.items())}``' )
     ( submitted_username, submitted_password ) = ( request.POST.get('browse_login_username', ''), request.POST.get('browse_login_password', '') )
     assert type(submitted_username) == str; assert type(submitted_password) == str
     resp = HttpResponseNotFound( '404 / Not Found' )
@@ -74,9 +81,10 @@ def browse_tabulator( request ):
         if credentials_valid:  # redirect to a GET to show the browse data
             request.session['browse_logged_in'] = 'yes'
             request.session.pop( 'errant_browse_login_username', None )  # <https://stackoverflow.com/questions/11277432/how-can-i-remove-a-key-from-a-python-dictionary/15206537#15206537>
-            request.session.pop( 'errant_browse_login_password', None )
-        else:  # store any entered data to the session and redirect to a GET to the login form again
-            ( request.session['errant_browse_login_username'], request.session['errant_browse_login_password'] ) = ( submitted_username, submitted_password )
+            request.session.pop('browse_login_error', None)
+        else:
+            request.session['errant_browse_login_username'] = submitted_username
+            request.session['browse_login_error'] = True
         request.session.modified = True
         resp = view_browse_manager.prepare_self_redirect_on_post()
     if request.method == 'GET':
@@ -91,12 +99,9 @@ def browse_tabulator( request ):
             resp = view_browse_manager.prepare_get_response( request, context, 'browse_tabulator.html' )
         else:  # show the login form
             log.debug( 'not logged-in path' )
-            ( errant_submitted_username, errant_submitted_password ) = ( request.session.get('errant_browse_login_username', ''), request.session.get('errant_browse_login_password', '') )
-            assert type( errant_submitted_username ) == str; assert type( errant_submitted_password ) == str
-            request.session.pop( 'errant_browse_login_username', None )
-            request.session.pop( 'errant_browse_login_password', None )
-            request.session.modified = True
-            context = view_browse_manager.prepare_non_logged_in_get_context( errant_submitted_username, errant_submitted_password )
+            username = request.session.pop('errant_browse_login_username', '')
+            failed = request.session.pop('browse_login_error', False)
+            context = view_browse_manager.prepare_non_logged_in_get_context(username, failed)
             resp = view_browse_manager.prepare_get_response( request, context, 'browse_login.html' )
             log.debug( 'ok should render the browse-login template' )
     return resp
@@ -105,9 +110,7 @@ def browse_tabulator( request ):
 def browse_logout( request ):
     """ Logs user out of _browse_ view (only). """
     log.debug( '\n\nstarting browse_logout()' )
-    log.debug( f'dict(request.session) start, ``{pprint.pformat(dict(request.session))}``' )
     request.session['browse_logged_in'] = 'no'
-    log.debug( f'dict(request.session) end, ``{pprint.pformat(dict(request.session))}``' )
     redirect_url = reverse( 'browse_url' )
     log.debug( f'redirect_url, ```{redirect_url}```' )
     return HttpResponseRedirect( redirect_url )
@@ -120,7 +123,7 @@ def timeline ( request ):
     resp = render( request, 'timeline.html' )
     return resp
 
-@shib_login
+@editor_required
 def unify ( request ):
     log.debug( '\n\nopening unify' )
     resp = render( request, 'unify.html')
@@ -133,7 +136,7 @@ def source( request, src_id ):
     return HttpResponseRedirect( redirect_url )
 
 
-@shib_login
+@editor_required
 def editor_index( request ):
     ## TODO: rename this url from `/editor/` to `/citations/`?
     log.debug( '\n\nstarting editor_index()' )
@@ -148,7 +151,7 @@ def editor_index( request ):
         log.debug( 'slept' )
     log.debug( 'proceeding' )
 
-    user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+    user_id = request.contributor_id
     context: dict = view_editor_index_manager.query_documents( request.user.username, user_id )
     if request.user.is_authenticated:
         context['user_is_authenticated'] = True
@@ -178,7 +181,7 @@ def search_results( request ):
     return resp
 
 
-@shib_login
+@editor_required
 def datafile( request ):
     """ Prepares complete denormalized datafile. """
     log.debug( '\n\nstarting datafile()' )
@@ -196,6 +199,7 @@ def datafile( request ):
 # auth urls
 # ===========================
 
+@never_cache
 def login( request ):
     """ Displays form offering shib & non-shib logins.
         Called by click on header login link. """
@@ -205,44 +209,29 @@ def login( request ):
         'user_pass_handler_url': reverse('user_pass_handler_url'),
         'flag_maintenance': settings_app.MAINTENANCE_MODE
     }
-    log.debug( f'initial default context, ``{pprint.pformat(context)}``' )
     if request.GET.get('format', '') == 'json':
-        log.debug( f'json-context, ``{pprint.pformat(context)}``' )
         resp = HttpResponse( json.dumps(context, sort_keys=True, indent=2), content_type='application/json; charset=utf-8' )
     else:
         pre_entered_username = request.session.get( 'manual_login_username', None )
         if pre_entered_username:
             context['manual_login_username'] = request.session.get( 'manual_login_username', None )
-        pre_entered_password = request.session.get( 'manual_login_password', None )
-        if pre_entered_password:
-            context['manual_login_password'] = request.session.get( 'manual_login_password', None )
+        request.session.pop('manual_login_password', None)
         context['manual_login_error'] = request.session.get( 'manual_login_error', None )
         context['LOGIN_PROBLEM_EMAIL'] = settings_app.LOGIN_PROBLEM_EMAIL
-        log.debug( f'non-json-context, ``{pprint.pformat(context)}``' )
         resp = render( request, 'login_form.html', context )
     return resp
 
 
-@shib_login
-def handle_shib_login( request ):
-    """ Handles authNZ, & redirects to citation-list.
-        Called by click on login, and clicking shib-login button. """
-    log.debug( '\n\nstarting shib_login()' )
-    next_url = request.GET.get( 'next', None )
-    log.debug( f'next_url, ```{next_url}```' )
-    if not next_url:
-        log.debug( f'session_keys, ```{list( request.session.keys() )}```' )
-        if request.session.get( 'redirect_url', None ):
-            redirect_url = request.session['redirect_url']
-        else:
-            # redirect_url = reverse( 'editor_index_url' )
-            redirect_url = reverse( 'redesign_citations_url' )
-    else:
-        redirect_url = request.GET['next']  # may be same page
-    if request.session.get( 'redirect_url', None ):  # cleanup
-        request.session.pop( 'redirect_url', None )
-    log.debug( 'redirect_url, ```%s```' % redirect_url )
-    return HttpResponseRedirect( redirect_url )
+@never_cache
+def handle_shib_login(request):
+    """
+    Signs in an approved Brown editor through the protected callback.
+    Called by: shib_login_url
+    """
+    try:
+        return sign_in(request)
+    except AccountProblem as exc:
+        return HttpResponseForbidden(str(exc))
 
 
 def logout( request ):
@@ -256,18 +245,17 @@ def logout( request ):
     return HttpResponseRedirect( redirect_url )
 
 
-def user_pass_handler( request ):
-    """ Handles user/pass login.
-        On auth success, redirects user to citations-list
-        On auth failure, redirects back to views.login() """
-    log.debug( 'starting user_pass_handler()' )
-    # context = {}
-    # return HttpResponse( 'user-pass-auth handling coming' )
-    if user_pass_auth.run_authentication(request) is not True:  # puts param values in session
-        resp =  user_pass_auth.prep_login_redirect( request )
-    else:
-        resp = user_pass_auth.prep_citations_redirect( request )
-    return resp
+@never_cache
+@require_POST
+@sensitive_post_parameters()
+def user_pass_handler(request):
+    """
+    Starts a password session and redirects to the editor dashboard on success.
+    Called by: user_pass_handler_url
+    """
+    request.exception_reporter_filter = user_pass_auth.CredentialErrorFilter()
+    success = user_pass_auth.run_authentication(request)
+    return HttpResponseRedirect(reverse('redesign_citations_url' if success else 'login_url'))
 
 
 # ===========================
@@ -276,7 +264,7 @@ def user_pass_handler( request ):
 
 ## TODO: 2023-Feb-16 -- many if not all editor url functions may be able to be deleted
 
-# @shib_login  # no longer needed; will delete
+# @editor_required  # no longer needed; will delete
 # def edit_citation( request, cite_id=None ):
 #     """ Url: 'editor/documents/<cite_id>/' -- 'edit_citation_url' """
 #     log.debug( '\n\nstarting edit_citation()' )
@@ -287,7 +275,7 @@ def user_pass_handler( request ):
 #             return HttpResponseNotFound( '404 / Not Found' )
 #     else:
 #         log.debug( 'will hit citation-manager with no cite_id' )
-#         user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+#         user_id = request.contributor_id
 #         context: dict = view_edit_citation_manager.manage_create( user_id )
 #     if request.user.is_authenticated:
 #         context['user_is_authenticated'] = True
@@ -300,10 +288,12 @@ def user_pass_handler( request ):
 #     return resp
 
 
-@shib_login
+@editor_required
 def edit_person( request, rfrnt_id=None ):
     """ Url: '/editor/person/<rfrnt_id>/' -- 'edit_person_url' """
     log.debug( '\n\nstarting edit_person()' )
+    if rfrnt_id is None:
+        return HttpResponseBadRequest('A referent ID is required.')
     context: dict = view_edit_referent_manager.prep_context( rfrnt_id, request.user.first_name, bool(request.user.is_authenticated) )
     if request.GET.get('format', '') == 'json':
         resp = HttpResponse( json.dumps(context, sort_keys=True, indent=2), content_type='application/json; charset=utf-8' )
@@ -312,7 +302,7 @@ def edit_person( request, rfrnt_id=None ):
     return resp
 
 
-@shib_login
+@editor_required
 def edit_record( request, rec_id=None ):
     """ Url: '/editor/records/<rec_id>/' -- 'edit_record_url' """
     log.debug( f'\n\nstarting edit_record(), with rec_id, `{rec_id}`' )
@@ -330,8 +320,8 @@ def edit_record( request, rec_id=None ):
     return resp
 
 
-@shib_login
-def edit_record_w_recid( request, rec_id=None ):
+@editor_required
+def edit_record_w_recid( request, rec_id: str ):
     """ Url: '/editor/records/<rec_id>/' -- 'edit_record_w_recid_url' """
     log.debug( f'\n\nstarting edit_record_w_recid(), with rec_id, `{rec_id}`' )
     context: dict = view_edit_record_manager.prep_rec_id_context( rec_id, request.user.first_name, bool(request.user.is_authenticated) )
@@ -343,7 +333,7 @@ def edit_record_w_recid( request, rec_id=None ):
     return resp
 
 
-@shib_login
+@editor_required
 def edit_relationships( request, rec_id: str ):
     """ Note: though this is in the 'editor' section here, the url doesn't contain `editor` -- possible TODO.
         Url: '/record/relationships/<rec_id>/' -- 'edit_relationships_url' """
@@ -363,7 +353,7 @@ def edit_relationships( request, rec_id: str ):
 # ===========================
 
 
-@shib_login
+@editor_required
 def data_reference_group( request, incoming_uuid=None ):
     """ Called via ajax from views.edit_record() page
         Url: '/data/reference_group/<incoming_uuid>/' -- 'data_group_url' """
@@ -394,7 +384,7 @@ def data_reference_group( request, incoming_uuid=None ):
         data_group_updater = view_data_group_manager.Updater( request_url, start_time )
         params_valid = data_group_updater.validate_put_params( request.body )
         if params_valid:
-            user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+            user_id = request.contributor_id
             assert type(user_id) == int
             resp = data_group_updater.manage_put( incoming_uuid, user_id )
         else:
@@ -405,7 +395,7 @@ def data_reference_group( request, incoming_uuid=None ):
         # params_valid = data_group_poster.validate_post_params( dict(request.POST) )
         params_valid = data_group_poster.validate_post_params( request.body )
         if params_valid:
-            user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+            user_id = request.contributor_id
             assert type(user_id) == int
             # resp = data_group_poster.manage_post( dict(request.POST), user_id )
             resp = data_group_poster.manage_post( user_id )
@@ -418,7 +408,7 @@ def data_reference_group( request, incoming_uuid=None ):
         params_valid = data_group_deleter.validate_delete_params( incoming_uuid )
         if params_valid:
             if data_group_deleter.prelim_status_code == 200:
-                user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+                user_id = request.contributor_id
                 assert type(user_id) == int
                 resp = data_group_deleter.manage_delete( user_id )  # grp-obj already stored as attribute
             else:
@@ -434,14 +424,14 @@ def data_reference_group( request, incoming_uuid=None ):
     ## end def data_reference_group()
 
 
-@shib_login
+@editor_required
 def data_entrants( request, rfrnt_id: str ):
     """ Called via ajax by views.edit_record()
         Url: '/data/entrants/<rfrnt_id>/' -- 'data_referent_url' """
     log.debug( '\n\nstarting data_entrants()' )
     log.debug( f'rfrnt_id, ```{rfrnt_id}```' )
     log.debug( f'request.method, ```{request.method}```' )
-    user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+    user_id = request.contributor_id
     if request.method == 'GET':
         data_entrant_getter = view_data_entrant_manager.Getter()
         resp = data_entrant_getter.manage_get( rfrnt_id )
@@ -462,7 +452,7 @@ def data_entrants( request, rfrnt_id: str ):
     return resp
 
 
-# @shib_login
+# @editor_required
 # def data_entrants_details( request, rfrnt_id ):
 #     """ Called via ajax by views.edit_person()
 #         Updates referent details.
@@ -471,7 +461,7 @@ def data_entrants( request, rfrnt_id: str ):
 #     log.debug( f'payload, ```{pprint.pformat(request.body)}```' )
 #     log.debug( f'request.user.profile.old_db_id, ``{request.user.profile.old_db_id}``' )
 #     log.debug( f'request.user.id, ``{request.user.id}``' )
-#     user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+#     user_id = request.contributor_id
 #     log.debug( f'user_id, ``{user_id}``' )
 #     data_entrant_details_updater = view_data_entrant_manager.Details_Updater()
 #     context: dict = data_entrant_details_updater.manage_details_put( request.body, user_id, rfrnt_id )
@@ -479,7 +469,7 @@ def data_entrants( request, rfrnt_id: str ):
 #     return resp
 
 
-@shib_login
+@editor_required
 def data_entrants_details( request, rfrnt_id ):
     """ Called via ajax by views.edit_person()
         Updates referent details.
@@ -488,7 +478,7 @@ def data_entrants_details( request, rfrnt_id ):
     log.debug( f'payload, ```{pprint.pformat(request.body)}```' )
     log.debug( f'request.user.profile.old_db_id, ``{request.user.profile.old_db_id}``' )
     log.debug( f'request.user.id, ``{request.user.id}``' )
-    user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+    user_id = request.contributor_id
     log.debug( f'user_id, ``{user_id}``' )
     data_entrant_details_updater = view_data_entrant_manager.Details_Updater()
     context: dict = data_entrant_details_updater.manage_details_put( request.body, user_id, rfrnt_id )
@@ -496,20 +486,23 @@ def data_entrants_details( request, rfrnt_id ):
     return resp
 
 
-@shib_login
+@editor_required
 def data_records( request, rec_id=None ):
     """ Called via ajax by views.edit_record()
         Url: '/data/records/<rec_id>/' -- 'data_record_url' """
     log.debug( '\n\nstarting data_records' )
     # log.debug( f'request.__dict__, ``{pprint.pformat(request.__dict__)}``' )
     ## get db-session for this request ------------------------------
-    db_session: AlchSession = models_sqlalchemy.make_session()
+    session_factory = models_sqlalchemy.make_session()
+    if session_factory is None:
+        return HttpResponseServerError('The editor database is unavailable.')
+    db_session: AlchSession = session_factory()
     
     context = {}
     try:
         log.debug( f'query_string, ``{request.META.get("QUERY_STRING", None)}``; rec_id, ``{rec_id}``; method, ``{request.method}``; payload, ``{request.body}``' )
         assert ( rec_id == None or type(rec_id) == str )
-        user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+        user_id = request.contributor_id
         log.debug( f'request.user.profile.old_db_id, ``{request.user.profile.old_db_id}``' )
         log.debug( f'request.user.id, ``{request.user.id}``' )
         assert type(user_id) == int, type(user_id)
@@ -522,7 +515,10 @@ def data_records( request, rec_id=None ):
             else:
                 log.debug( f'here, because rec_id is None' )
                 context = { 'rec': {}, 'entrants': [] }
-        elif request.method == 'PUT':
+        elif request.method == 'PUT' and rec_id is None:
+            db_session.close()
+            return HttpResponseBadRequest('A record ID is required.')
+        elif request.method == 'PUT' and rec_id is not None:
             context: dict = view_data_records_manager.manage_reference_put( rec_id, request.body, user_id, db_session )
         elif request.method == 'POST':
             # time.sleep( 10 )  # temp -- this was to mimic a db-hang to address a javascript issue
@@ -536,7 +532,7 @@ def data_records( request, rec_id=None ):
     return resp
 
 
-@shib_login
+@editor_required
 def data_reference( request, rfrnc_id ):
     """ Called via ajax by views.edit_citation() on DELETE
         Handles api call when red `x` button is clicked in, eg, <http://127.0.0.1:8000/editor/documents/(123)/>
@@ -547,7 +543,10 @@ def data_reference( request, rfrnc_id ):
     log.debug( f'query_string, ``{request.META.get("QUERY_STRING", None)}``; rfrnc_id, ``{rfrnc_id}``; method, ``{request.method}``; payload, ``{request.body}``' )
     
     ## get db-session for this request ------------------------------
-    db_session: AlchSession = models_sqlalchemy.make_session()
+    session_factory = models_sqlalchemy.make_session()
+    if session_factory is None:
+        return HttpResponseServerError('The editor database is unavailable.')
+    db_session: AlchSession = session_factory()
     
     assert type(rfrnc_id) == str
     context: dict = view_data_records_manager.manage_reference_delete( rfrnc_id, db_session )
@@ -563,7 +562,7 @@ def data_reference( request, rfrnc_id ):
     return rspns
 
 
-# @shib_login
+# @editor_required
 # def data_reference( request, rfrnc_id ):
 #     """ Called via ajax by views.edit_citation() on DELETE
 #         Handles api call when red `x` button is clicked in, eg, <http://127.0.0.1:8000/editor/documents/(123)/>
@@ -585,7 +584,7 @@ def data_reference( request, rfrnc_id ):
 #     return rspns
 
 
-@shib_login
+@editor_required
 def data_documents( request, doc_id=None ):
     """ Called via ajax by views.edit_citation()
         Url: '/data/documents/<docId>/' -- 'data_documents_url' """
@@ -594,26 +593,32 @@ def data_documents( request, doc_id=None ):
     log.debug( f'type(request.user.id), ```{type(request.user.id)}```; type(request.user.profile.old_db_id), ```{type(request.user.profile.old_db_id)}```,' )
 
     ## get db-session for this request ------------------------------
-    db_session: AlchSession = models_sqlalchemy.make_session()
+    session_factory = models_sqlalchemy.make_session()
+    if session_factory is None:
+        return HttpResponseServerError('The editor database is unavailable.')
+    db_session: AlchSession = session_factory()
     log.debug( f'type(db_session), ``{type(db_session)}``' )
 
     ## get user info ------------------------------------------------
-    user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+    user_id = request.contributor_id
     user_uuid = request.user.profile.uu_id
     user_email = request.user.profile.email
     log.debug( f'user_id, ```{user_id}```' )
+    if request.method in ('PUT', 'DELETE') and doc_id is None:
+        db_session.close()
+        return HttpResponseBadRequest('A document ID is required.')
     context = {}
     if request.method == 'GET' and doc_id:
-        context: dict = v_data_document_manager.manage_get( doc_id, user_id, db_session )
+        context = v_data_document_manager.manage_get( doc_id, user_id, db_session )
     elif request.method == 'GET':  # called when clicking 'New document' button
-        context: dict = v_data_document_manager.manage_get_all( user_id, db_session )
-    elif request.method == 'PUT':
-        context: dict = v_data_document_manager.manage_put( doc_id, user_id, request.body, db_session )
+        context = v_data_document_manager.manage_get_all( user_id, db_session )
+    elif request.method == 'PUT' and doc_id is not None:
+        context = v_data_document_manager.manage_put( doc_id, user_id, request.body, db_session )
     elif request.method == 'POST':
-        context: dict = v_data_document_manager.manage_post( user_id, request.body, db_session )
-    elif request.method == 'DELETE':
+        context = v_data_document_manager.manage_post( user_id, request.body, db_session )
+    elif request.method == 'DELETE' and doc_id is not None:
         log.debug( 'DELETE detected' )
-        context: dict = v_data_document_manager.manage_delete( doc_id, user_uuid.hex, user_email, db_session )
+        context = v_data_document_manager.manage_delete( doc_id, user_uuid.hex, user_email, db_session )
     else:
         msg = 'data_documents() other request.method handling coming'
         log.warning( f'message returned, ```{msg}``` -- but we shouldn\'t get here' )
@@ -641,7 +646,7 @@ def data_root( request ):
     return HttpResponseNotFound( '404 / Not Found' )
 
 
-@shib_login
+@editor_required
 def relationships_by_reference( request, rfrnc_id ):
     """ Called via ajax by views.edit_relationships() when page is loaded.
         Url: '/data/sections/<rfrnc_id>/relationships/' -- 'data_reference_relationships_url' """
@@ -651,7 +656,7 @@ def relationships_by_reference( request, rfrnc_id ):
     resp = HttpResponse( json.dumps(context, sort_keys=True, indent=2), content_type='application/json; charset=utf-8' )
     return resp
 
-@shib_login
+@editor_required
 def data_relationships( request, rltnshp_id=None, record_id=None ):
     """ Called via ajax by views.edit_relationships() when `+` buton is clicked.
         Url: '/data/relationships/' -- 'data_relationships_url' 
@@ -663,7 +668,7 @@ def data_relationships( request, rltnshp_id=None, record_id=None ):
         """
     log.debug( '\n\nstarting data_relationships()' )
     log.debug( f'query_string, ``{request.META.get("QUERY_STRING", None)}``; rltnshp_id, ``{rltnshp_id}``; method, ``{request.method}``; payload, ``{request.body}``' )
-    user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+    user_id = request.contributor_id
     if request.method == 'POST':
         log.debug( 'starting POST flow handling' )
         relationship_dict: dict = v_data_relationships_manager.manage_relationships_post( request.body, user_id )
@@ -692,7 +697,7 @@ def data_relationships( request, rltnshp_id=None, record_id=None ):
     return resp
 
 
-# @shib_login
+# @editor_required
 # def data_relationships( request, rltnshp_id=None ):
 #     """ Called via ajax by views.edit_relationships() when `+` buton is clicked.
 #         Url: '/data/relationships/' -- 'data_relationships_url' 
@@ -704,7 +709,7 @@ def data_relationships( request, rltnshp_id=None, record_id=None ):
 #         """
 #     log.debug( '\n\nstarting data_relationships()' )
 #     log.debug( f'query_string, ``{request.META.get("QUERY_STRING", None)}``; rltnshp_id, ``{rltnshp_id}``; method, ``{request.method}``; payload, ``{request.body}``' )
-#     user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+#     user_id = request.contributor_id
 #     if request.method == 'POST':
 #         log.debug( 'starting POST flow handling' )
 #         relationship_dict: dict = v_data_relationships_manager.manage_relationships_post( request.body, user_id )
@@ -731,7 +736,7 @@ def data_relationships( request, rltnshp_id=None, record_id=None ):
 #     return resp
 
 
-# @shib_login
+# @editor_required
 # def data_relationships( request, rltnshp_id=None ):
 #     """ Called via ajax by views.edit_relationships() when `+` buton is clicked.
 #         Url: '/data/relationships/' -- 'data_relationships_url' 
@@ -743,7 +748,7 @@ def data_relationships( request, rltnshp_id=None, record_id=None ):
 #         """
 #     log.debug( '\n\nstarting data_relationships()' )
 #     log.debug( f'query_string, ``{request.META.get("QUERY_STRING", None)}``; rltnshp_id, ``{rltnshp_id}``; method, ``{request.method}``; payload, ``{request.body}``' )
-#     user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+#     user_id = request.contributor_id
 #     if request.method == 'POST':
 #         rfrnc_id: str = v_data_relationships_manager.manage_relationships_post( request.body, user_id )
 #         redirect_url = reverse( 'data_reference_relationships_url', kwargs={'rfrnc_id': rfrnc_id} )
@@ -766,7 +771,7 @@ def data_relationships( request, rltnshp_id=None, record_id=None ):
 # ===========================
 
 
-@shib_login
+@editor_required
 def utility_citations( request ):
     """ Called manually to check data.
         Url: '/utility/documents/' -- 'utility_documents_url' """
@@ -775,7 +780,7 @@ def utility_citations( request ):
     return HttpResponse( output, content_type='application/json; charset=utf-8' )
 
 
-@shib_login
+@editor_required
 def utility_referents( request ):
     """ Called manually to check data.
         Url: '/utility/referents/' -- 'utility_referents_url' """
@@ -844,7 +849,7 @@ def error_check( request ):
 # ===========================
 
 
-@shib_login
+@editor_required
 def redesign_home( request ):
     """ ? """
     # if project_settings.DEBUG == False:
@@ -852,7 +857,7 @@ def redesign_home( request ):
     return HttpResponse( "What should be displayed here?" )
 
 
-@shib_login
+@editor_required
 def redesign_citations( request ):
     """ 
     Displays main landing page of citations, with user's recently-edited citations first. 
@@ -864,7 +869,7 @@ def redesign_citations( request ):
     start_time = datetime.datetime.now()
     ## prep data ----------------------------------------------------
     if request.GET.get('format', '') == 'json':
-        user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+        user_id = request.contributor_id
         context: dict = view_editor_index_manager.query_documents( request.user.username, user_id )
         context['elapsed_time'] = str( datetime.datetime.now() - start_time )
     else:
@@ -883,14 +888,14 @@ def redesign_citations( request ):
     return resp
 
 
-# @shib_login
+# @editor_required
 # def redesign_citations( request ):
 #     """ Displays main landing page of citations, with user's recently-edited citations first. """
 #     log.debug( '\n\nstarting redesign_citations()' )
 #     start_time = datetime.datetime.now()
 #     # if project_settings.DEBUG == False:
 #     #     return HttpResponse( 'Not yet running on production.' )
-#     user_id = request.user.profile.old_db_id if request.user.profile.old_db_id else request.user.id
+#     user_id = request.contributor_id
 #     context: dict = view_editor_index_manager.query_documents( request.user.username, user_id )
 #     context['API_URL_ROOT'] = '%s://%s%s' % ( request.scheme, request.META.get('HTTP_HOST', '127.0.0.1'), reverse('data_root_url') )
 #     context['elapsed_time'] = str( datetime.datetime.now() - start_time )
@@ -906,7 +911,7 @@ def redesign_citations( request ):
 #     return resp
 
 
-@shib_login
+@editor_required
 def redesign_citation( request, cite_id=None ):
     """ Displays specific citation. """
     log.debug( '\n\nstarting redesign_citation()' )

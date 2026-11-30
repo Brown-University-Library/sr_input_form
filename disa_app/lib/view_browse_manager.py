@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-import json, logging, pprint
+import json, logging
 
 from disa_app import settings_app
 from django.conf import settings as project_settings
@@ -42,7 +42,6 @@ def prepare_self_redirect_on_post():
 def check_browse_logged_in_on_get( session_items, is_logged_in_via_django ):
     """ Checks logged-in status from session info on a GET.
         Called by views.browse_tabulator() """
-    log.debug( f'session_items start, ``{pprint.pformat(session_items)}``' )
     log.debug( f'type(session_items), ``{type(session_items)}``' )
     log.debug( f'is_logged_in_via_django start, ``{is_logged_in_via_django}``' )
     log.debug( f'type(is_logged_in_via_django), ``{type(is_logged_in_via_django)}``' )
@@ -64,12 +63,10 @@ def prepare_logged_in_get_context( django_is_authenticated ):
     context = {
         'browse_json_url': reverse( 'browse_json_proxy_url' ),
         'info_image_url': f'{project_settings.STATIC_URL}images/info.png',
-        'browse_logged_in': True,
         'user_is_authenticated': django_is_authenticated,
         'browse_logged_in': True,  # so `browse-logout` button shows
         'redesign_citations_url': reverse( 'redesign_citations_url' )
         }
-    log.debug( f'context, ``{pprint.pformat(context)}``' )
     return context
 
 
@@ -85,18 +82,16 @@ def prepare_get_response( request, context, template_name ):
     return resp
 
 
-def prepare_non_logged_in_get_context( errant_submitted_username, errant_submitted_password ):
+def prepare_non_logged_in_get_context(errant_submitted_username: str, failed: bool):
     """ Prepares context.
         Called by views.browse_tabulator() """
     assert type( errant_submitted_username ) == str
-    assert type( errant_submitted_password ) == str
-    context = {
+    context: dict = {
         'contact_url': 'https://indigenousslavery.org/people/',
         'browse_login_username': errant_submitted_username,
-        'browse_login_password': errant_submitted_password,
+        'browse_login_password': '',
         'LOGIN_PROBLEM_EMAIL': settings_app.LOGIN_PROBLEM_EMAIL,
     }
-    if errant_submitted_username or errant_submitted_password:
+    if failed:
         context['browse_login_error'] = True
-    log.debug( f'context, ``{pprint.pformat(context)}``' )
     return context

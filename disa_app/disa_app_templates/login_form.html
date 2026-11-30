@@ -16,8 +16,8 @@
             <label for="username_field_input" class="form-label">Username:</label>
             <input id="username_field_input" type="text" name="manual_login_username" value="{{ manual_login_username }}"></div>
         <div class="mb-3">
-            <label for="password_field_label" class="form-label">Password:</label>
-            <input id="password_field_input" type="password" name="manual_login_password" value="{{ manual_login_password }}">
+            <label for="password_field_input" class="form-label">Password:</label>
+            <input id="password_field_input" type="password" name="manual_login_password" autocomplete="current-password">
         </div>
         <button id="manual_login_button" type="submit" value="Log in" class="btn btn-primary">Log in</button>
         {% if manual_login_error %}

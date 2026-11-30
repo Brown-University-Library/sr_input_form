@@ -1,20 +1,9 @@
 # -*- coding: utf-8 -*-
 
-import datetime, json, logging, os, pprint, uuid
-import pytz
+import json, logging, uuid
 
-from django.conf import settings as project_settings
 from django.contrib.auth.models import User
-# from django.urls import reverse
-from django.urls import reverse
 from django.db import models
-from django.http import HttpResponseRedirect
-from django.utils import timezone
-
-from django.db.models.signals import post_save
-from django.dispatch import receiver
-
-
 log = logging.getLogger(__name__)
 
 
@@ -34,44 +23,6 @@ class UserProfile( models.Model ):
 
     class Meta:
         managed = True
-
-## auto create and save UserProfile entries
-
-@receiver( post_save, sender=User )
-def create_user_profile(sender, instance, created, **kwargs):
-    log.debug( '\n\nstarting create_user_profile()' )
-    log.debug( f'sender, ``{sender}``' )
-    log.debug( f'instance, ``{pprint.pformat(instance.__dict__)}``' )
-    log.debug( f'created, ``{created}``' )
-    log.debug( f'kwargs, ``{kwargs}``' )
-    try:  # see if there is an existing user-profile to associate -- this allows for user-profiles to be pre-created, and associated with the correct user-id when the user first logs in.
-        prfl = UserProfile.objects.get( email=instance.email )
-        log.debug( 'a pre-existing userprofile was found' )
-        if prfl.user != instance:
-            log.debug( '...but it was not linked to this user-instance' )
-            prfl.user = instance
-            prfl.save()
-            log.debug( 'pre-existing user-profile has been matched to user' )
-        else:
-            log.debug( '...and it was already linked to this user-instance')
-    except:
-        log.exception( 'user has no matching user-profile, so one will be created (traceback follows; processing will continue)' )
-        UserProfile.objects.create( user=instance )
-
-@receiver( post_save, sender=User )
-def save_user_profile(sender, instance, **kwargs):
-    log.debug( '\n\nstarting save_user_profile()' )
-    log.debug( f'sender, ``{sender}``' )
-    log.debug( f'instance, ``{pprint.pformat(instance.__dict__)}``' )
-    log.debug( f'kwargs, ``{kwargs}``' )
-    instance.profile.email = instance.email  # in case preferred shib email is updated.
-    # instance.profile.last_logged_in = datetime.datetime.now()
-    instance.profile.last_logged_in = timezone.now()
-    instance.profile.save()
-    log.debug( 'looks like save worked' )
-
-## end of UserProfile() and decorated methods
-
 
 class MarkedForDeletion( models.Model ):
     """ Indicates main DB records marked for deletion, and, eventually, saves jsonized document-data. """

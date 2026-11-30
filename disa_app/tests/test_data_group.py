@@ -5,7 +5,7 @@ import json, logging, pprint, secrets, uuid
 import requests
 from disa_app import settings_app
 from disa_app.lib import view_search_results_manager
-from disa_app.models import UserProfile
+from disa_app.tests.editor import sign_in_editor
 from django.conf import settings as project_settings
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -22,6 +22,7 @@ class Client_ReferenceGroup_Test( TestCase ):
     """ Checks reference-group api urls. """
 
     def setUp(self):
+        sign_in_editor(self.client)
         self.new_uuid = None
         self.post_resp_dct = None
         self.delete_resp_dct = None
@@ -107,6 +108,7 @@ class Client_ReferenceGroup_Test( TestCase ):
         ## create group
         self.create_new_group()
         ## tests
+        assert self.post_resp_dct is not None
         self.assertEqual( ['request', 'response'], sorted(self.post_resp_dct.keys()) )
         req_keys = sorted( self.post_resp_dct['request'].keys() )
         self.assertEqual( ['method', 'payload', 'timestamp', 'url'], req_keys )
@@ -179,6 +181,7 @@ class Client_ReferenceGroup_Test( TestCase ):
         ## DELETE
         self.delete_new_group()
         ## tests
+        assert self.delete_resp_dct is not None
         self.assertEqual( ['request', 'response'], sorted(self.delete_resp_dct.keys()) )
         req_keys = sorted( self.delete_resp_dct['request'].keys() )
         self.assertEqual( ['method', 'payload', 'timestamp', 'url'], req_keys )

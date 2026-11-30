@@ -5,7 +5,7 @@ import json, logging, pprint, secrets, uuid
 import requests
 from disa_app import settings_app
 from disa_app.lib import view_search_results_manager
-from disa_app.models import UserProfile
+from disa_app.tests.editor import sign_in_editor
 from django.conf import settings as project_settings
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -22,6 +22,7 @@ class Citation_Test( TestCase ):
     """ Checks citation data-api urls. """
 
     def setUp(self):
+        sign_in_editor(self.client)
         self.random_new_citation_text = secrets.choice( ['aaa', 'bbb', 'ccc', 'ddd'] )  # so we can tell that stuff is really getting saved to the db
         self.random_put_citation_text = secrets.choice( ['aaa', 'bbb', 'ccc', 'ddd'] )
         self.post_resp_dct = None           # updated by create_new_citation()
@@ -153,6 +154,7 @@ class Citation_Test( TestCase ):
         ## create citation
         self.create_new_citation()
         ## tests
+        assert self.post_resp_dct is not None
         self.assertEqual( ['redirect'], list(self.post_resp_dct.keys()) )
         ## cleanup
         self.delete_new_citation()
@@ -305,7 +307,7 @@ class Citation_Test( TestCase ):
     def test_delete_bad(self):
         """ Checks bad DELETE of `http://127.0.0.1:8000/data/documents/foo/`. """
         ## DELETE
-        self.post_resp_id == 'foo'
+        self.post_resp_id = 'foo'
         self.delete_new_citation()  # will attempt to delete citation-id `foo`
         ## tests
         self.assertEqual( 500, self.delete_resp_statuscode )
@@ -318,6 +320,7 @@ class Citation_Test( TestCase ):
         ## DELETE
         self.delete_new_citation()
         ## tests
+        assert self.delete_resp_content is not None
         delete_resp_dct = json.loads( self.delete_resp_content )
         self.assertEqual( 200, self.delete_resp_statuscode )
         self.assertEqual(

@@ -50,10 +50,6 @@ REQUIRED_ENVIRONMENT_KEYS = (
     'DISA_DJ__BROWSE_JSON_URL',
     'DISA_DJ__BROWSE_JSON_PATH',
     'DISA_DJ__DATABASE_URL',
-    'DISA_DJ__SUPER_USERS_JSON',
-    'DISA_DJ__STAFF_USERS_JSON',
-    'DISA_DJ__STAFF_GROUP',
-    'DISA_DJ__TEST_META_DCT_JSON',
     'DISA_DJ__LOGIN_PROBLEM_EMAIL',
     'DISA_DJ__BROWSE_USERPASS_JSON',
 )
@@ -233,8 +229,8 @@ LOGGING = {
     }
 }
 
-CACHE_TIMEOUT = int( os.environ.get('DISA_DJ__CACHE_TIMEOUT') )
-CACHE_PATH = Path(os.environ.get('DISA_DJ__CACHE_PATH'))
+CACHE_TIMEOUT = int(os.environ['DISA_DJ__CACHE_TIMEOUT'])
+CACHE_PATH = Path(os.environ['DISA_DJ__CACHE_PATH'])
 
 # Ensure that cache path is an absolute path; if not, make it absolute relative to BASE_DIR
 # This is only important for local development where the cache is stored in a relative path. In production, the cache path is already absolute.
@@ -254,3 +250,9 @@ CACHES = {
   }
 }
 
+
+RA_SHARED_MYSQL = json.loads(os.environ.get('DISA_DJ__RA_SHARED_MYSQL_JSON', 'false'))
+RA_LOCAL_SHIB = json.loads(os.environ.get('DISA_DJ__RA_LOCAL_SHIB_JSON', 'false'))
+
+if json.loads(os.environ.get('DISA_DJ__TRUST_PROXY_HTTPS_JSON', 'false')):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

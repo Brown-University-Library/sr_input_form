@@ -5,7 +5,7 @@ import datetime, json, logging, pprint, secrets, uuid
 import requests
 from disa_app import settings_app
 from disa_app.lib import view_search_results_manager
-from disa_app.models import UserProfile
+from disa_app.tests.editor import sign_in_editor
 from django.conf import settings as project_settings
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -22,6 +22,9 @@ class Relationship_Test( TestCase ):
     """ Checks Record data-api urls. """
 
     ## DELETE =====================
+
+    def setUp(self):
+        sign_in_editor(self.client)
 
     def test_delete_relationship(self):
         """ Checks good DELETE of a relationship.

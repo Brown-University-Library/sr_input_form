@@ -74,11 +74,12 @@ class DotenvSettingsTest(SimpleTestCase):
         self.assertEqual('example_secret_key', settings['secret'])
         self.assertEqual('../DBs/dj_disa.sqlite', settings['database']['default']['NAME'])
         self.assertEqual('mysql+pymysql://user:user@db:3306/stolenrelations', settings['url'])
-        self.assertEqual(27, len(settings['required']))
+        self.assertEqual(23, len(settings['required']))
         values = dotenv_values(stream=StringIO(sample))
         self.assertFalse(set(settings['required']) - set(values))
         for key, value in values.items():
             if key.endswith('_JSON') or key == 'DISA_DJ__ALLOWED_HOSTS':
+                assert value is not None
                 json.loads(value)
 
     def test_missing_file_cannot_use_old_bypass(self):
