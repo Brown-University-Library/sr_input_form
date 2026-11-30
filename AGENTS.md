@@ -62,6 +62,19 @@ If other instruction files exist and conflict with this file, follow this file a
 - Do not define functions inside other functions.
 - Favor clarity and explicitness over cleverness.
 
+### Settings
+
+- For new projects, use one self-contained `settings.py`. Avoid importing or inheriting settings from a base settings file. Add a separate settings file for GitHub CI only when CI needs one.
+- Keep DISA’s existing layout. `config/settings.py` loads the dotenv file, `disa_app/settings_app.py` reads application values, and `config/settings_test.py` supplies the isolated test settings. Apply these preferences as settings are added or changed.
+- Put fixed, non-secret values directly in code. Read secrets and values that differ across local, development, and production from each environment’s dotenv file.
+- Keep settings modules focused on loading dotenv and making simple assignments. Read required values directly, as in `EMAIL_HOST = os.environ['DISA_DJ__EMAIL_HOST']`, so a missing key raises `KeyError`. Decode required JSON values with `json.loads(os.environ['DISA_DJ__DATABASES_JSON'])`. Put validation and other logic in the code that uses the settings or in a helper.
+- Group related settings under short comments such as `## email settings`, with a blank line between groups. In a Django settings file that contains both kinds of settings, put standard Django settings first and application settings second. Use these exact 50-character headers in that order.
+
+  ```python
+  ## standard django settings ----------------------
+  ## application settings --------------------------
+  ```
+
 ### Logging
 
 - When adding a log statement, when possible, format variable values as a label, followed by a comma and a space, with the value enclosed in double backticks.
