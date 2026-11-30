@@ -259,6 +259,7 @@ RA_WELCOME_FROM = os.environ.get('DISA_DJ__RA_WELCOME_FROM', '')
 RA_COORDINATOR_EMAIL = os.environ.get('DISA_DJ__RA_COORDINATOR_EMAIL', '')
 RA_SHARED_MYSQL = json.loads(os.environ.get('DISA_DJ__RA_SHARED_MYSQL_JSON', 'false'))
 RA_LOCAL_SHIB = json.loads(os.environ.get('DISA_DJ__RA_LOCAL_SHIB_JSON', 'false'))
+RA_DEMO_DELETE_ENABLED = os.environ.get('DISA_DJ__RA_DEMO_DELETE_ENABLED', '') == 'true'
 
 if json.loads(os.environ.get('DISA_DJ__TRUST_PROXY_HTTPS_JSON', 'false')):
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
