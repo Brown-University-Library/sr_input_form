@@ -221,24 +221,25 @@ class AccountFormTests(TestCase):
         ra_store.insert_contributor(Person('Another', 'Editor', self.email.upper()))
         self.assertContains(self.post('password', **self.fields), 'conflicting')
 
-    @override_settings(ALLOWED_HOSTS=['localhost', 'editor.example.org'])
-    def test_local_shib_requires_explicit_mock_debug_and_loopback(self):
+    @override_settings(DEBUG=True, ALLOWED_HOSTS=['localhost', '127.0.0.1', 'editor.example.org'])
+    def test_local_shib_uses_configured_identity_only_on_local_debug_requests(self):
         """
-        Checks that only an explicitly enabled local development request can use fictional attributes.
+        Checks that only a populated sample on a local debug request replaces the server's Shibboleth attributes.
         """
         sample = {'Shib-Session-ID': 'fictional-local-session'}
         factory = RequestFactory()
         request = factory.get('/shib_login/', HTTP_HOST='localhost', REMOTE_ADDR='127.0.0.1')
+        with patch.object(settings_app, 'TEST_META_DCT', {}):
+            self.assertIs(trusted_attributes(request), request.META)
         with patch.object(settings_app, 'TEST_META_DCT', sample):
-            with override_settings(DEBUG=False, RA_LOCAL_SHIB=True):
+            self.assertIs(trusted_attributes(request), sample)
+            local = factory.get('/shib_login/', HTTP_HOST='127.0.0.1:8000', REMOTE_ADDR='127.0.0.1')
+            self.assertIs(trusted_attributes(local), sample)
+            with override_settings(DEBUG=False):
                 self.assertIs(trusted_attributes(request), request.META)
-            with override_settings(DEBUG=True, RA_LOCAL_SHIB=False):
-                self.assertIs(trusted_attributes(request), request.META)
-            with override_settings(DEBUG=True, RA_LOCAL_SHIB=True):
-                self.assertEqual(trusted_attributes(request), sample)
-                for host, address in [('localhost', '192.0.2.10'), ('editor.example.org', '127.0.0.1')]:
-                    remote = factory.get('/shib_login/', HTTP_HOST=host, REMOTE_ADDR=address)
-                    self.assertIs(trusted_attributes(remote), remote.META)
+            for host, address in [('localhost', '192.0.2.10'), ('editor.example.org', '127.0.0.1'), ('localhost', '')]:
+                remote = factory.get('/shib_login/', HTTP_HOST=host, REMOTE_ADDR=address)
+                self.assertIs(trusted_attributes(remote), remote.META)
 
     def test_directory_failures_create_nothing(self):
         """

@@ -45,13 +45,16 @@ def check_editor(view, request, *args, **kwargs):
 
 def trusted_attributes(request):
     """
-    Uses server variables and permits the optional test identity only on a local development request.
+    Uses a configured sample identity on local debug requests and server variables for all other sign-ins.
     Called by: sign_in()
     """
-    if settings.DEBUG and settings.RA_LOCAL_SHIB and request.get_host().split(':')[0] in ('localhost', '127.0.0.1'):
+    sample = settings_app.TEST_META_DCT
+    if not settings.DEBUG or not isinstance(sample, dict) or not sample:
+        return request.META
+    if request.get_host().split(':')[0] in ('localhost', '127.0.0.1'):
         try:
             if ip_address(request.META.get('REMOTE_ADDR', '')).is_loopback:
-                return settings_app.TEST_META_DCT
+                return sample
         except ValueError:
             pass
     return request.META
@@ -64,7 +67,7 @@ def sign_in(request):
     """
     meta = trusted_attributes(request)
     session_id = meta.get('Shib-Session-ID')
-    username = meta.get('Shibboleth-eppn')
+    username = meta.get('Shibboleth-eppn', '')
     netid = meta.get('Shibboleth-brownNetId')
     email = meta.get('Shibboleth-mail')
     if not isinstance(email, str) or not email.strip():

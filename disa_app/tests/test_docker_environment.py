@@ -19,6 +19,7 @@ from dotenv import dotenv_values, load_dotenv
 from disa_app.lib import generate_browse_data_in_background
 
 ROOT = Path(__file__).resolve().parents[2]
+EXAMPLE_ENV = ROOT / 'example.env'
 
 
 def run_settings(
@@ -67,7 +68,7 @@ class DotenvSettingsTest(SimpleTestCase):
         """
         Checks all required keys, quoted JSON, Docker database paths, and file precedence.
         """
-        sample = (ROOT / 'sample_dot_env.txt').read_text()
+        sample = EXAMPLE_ENV.read_text()
         result = run_settings(sample, {'DISA_DJ__SECRET_KEY': 'inherited-value'})
         self.assertEqual(0, result.returncode, result.stderr)
         settings = json.loads(result.stdout)
@@ -94,13 +95,9 @@ class DotenvSettingsTest(SimpleTestCase):
         """
         Checks a missing required key produces a useful error.
         """
-        sample = (
-            (ROOT / 'sample_dot_env.txt')
-            .read_text()
-            .replace(
-                'DISA_DJ__SECRET_KEY="example_secret_key"',
-                '',
-            )
+        sample = EXAMPLE_ENV.read_text().replace(
+            'DISA_DJ__SECRET_KEY="example_secret_key"',
+            '',
         )
         result = run_settings(sample)
         self.assertNotEqual(0, result.returncode)
@@ -110,13 +107,9 @@ class DotenvSettingsTest(SimpleTestCase):
         """
         Checks invalid JSON is rejected during settings loading.
         """
-        sample = (
-            (ROOT / 'sample_dot_env.txt')
-            .read_text()
-            .replace(
-                'DISA_DJ__DEBUG_JSON="true"',
-                'DISA_DJ__DEBUG_JSON="invalid-json"',
-            )
+        sample = EXAMPLE_ENV.read_text().replace(
+            'DISA_DJ__DEBUG_JSON="true"',
+            'DISA_DJ__DEBUG_JSON="invalid-json"',
         )
         result = run_settings(sample)
         self.assertNotEqual(0, result.returncode)
@@ -126,13 +119,9 @@ class DotenvSettingsTest(SimpleTestCase):
         """
         Checks the shared sample works with the documented local SQLite replacement.
         """
-        sample = (
-            (ROOT / 'sample_dot_env.txt')
-            .read_text()
-            .replace(
-                'DISA_DJ__DATABASE_URL="mysql+pymysql://user:user@db:3306/stolenrelations"',
-                'DISA_DJ__DATABASE_URL="sqlite:///../DBs/DISA.sqlite"',
-            )
+        sample = EXAMPLE_ENV.read_text().replace(
+            'DISA_DJ__DATABASE_URL="mysql+pymysql://user:user@db:3306/stolenrelations"',
+            'DISA_DJ__DATABASE_URL="sqlite:///../DBs/DISA.sqlite"',
         )
         result = run_settings(sample)
         self.assertEqual(0, result.returncode, result.stderr)
@@ -142,7 +131,7 @@ class DotenvSettingsTest(SimpleTestCase):
         """
         Checks test settings replace both databases after the file loads.
         """
-        sample = (ROOT / 'sample_dot_env.txt').read_text()
+        sample = EXAMPLE_ENV.read_text()
         result = run_settings(sample, {'DISA_DJ__TEST_SQLALCHEMY_DATABASE_URL': 'sqlite:////tmp/disa-fixture.sqlite'}, True)
         self.assertEqual(0, result.returncode, result.stderr)
         settings = json.loads(result.stdout)

@@ -24,7 +24,6 @@ DATABASES = {
 
 ## Guarded tests use separate SQLite stores and explicit directory samples.
 RA_SHARED_MYSQL = False
-RA_LOCAL_SHIB = False
 RA_DIRECTORY_URL = ''
 RA_DIRECTORY_TOKEN = ''
 RA_LOGIN_URL = 'https://editor.example.org/login/'
