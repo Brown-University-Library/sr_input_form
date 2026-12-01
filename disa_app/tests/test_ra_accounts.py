@@ -108,6 +108,22 @@ class AccountFormTests(TestCase):
         self.assertEqual(self.client.get(self.url, secure=True).status_code, 403)
         self.lookup.assert_not_called()
 
+    def test_shib_lookup_over_https_with_csrf_checks(self):
+        """
+        Checks the form permits same-origin referrers and a coordinator can submit a Brown email over HTTPS.
+        """
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.actor)
+        page = client.get(self.url, secure=True)
+        self.assertContains(page, '<meta name="referrer" content="same-origin">', html=True)
+        review = client.post(
+            self.url,
+            {'action': 'shib', 'email': self.brown, 'csrfmiddlewaretoken': str(page.context['csrf_token'])},
+            secure=True,
+            HTTP_ORIGIN='https://testserver',
+        )
+        self.assertContains(review, 'Create and Notify Shib User')
+
     @override_settings(ALLOWED_HOSTS=['localhost'], RA_LOGIN_URL='http://localhost:8000/login/')
     def test_password_signup_over_local_http(self):
         """
