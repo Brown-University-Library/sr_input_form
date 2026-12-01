@@ -1,8 +1,12 @@
 """Sign in through Django and retain only the username after an unsuccessful attempt."""
 
+import logging
+
 from django.contrib.auth import authenticate, login
 from django.views.debug import SafeExceptionReporterFilter
 from django.views.decorators.debug import sensitive_variables
+
+log = logging.getLogger(__name__)
 
 
 class CredentialErrorFilter(SafeExceptionReporterFilter):
@@ -27,10 +31,12 @@ def run_authentication(request) -> bool:
     username = request.POST.get('manual_login_username', '')
     user = authenticate(request, username=username, password=request.POST.get('manual_login_password', ''))
     if user is None:
+        log.debug('Password login failed.')
         request.session['manual_login_username'] = username
         request.session['manual_login_error'] = True
         return False
     login(request, user)
+    log.debug('Password login succeeded. user_id, ``%s``', user.pk)
     request.session.pop('manual_login_username', None)
     request.session.pop('manual_login_error', None)
     return True
