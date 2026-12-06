@@ -194,7 +194,7 @@ Both installation methods use the guarded `run_tests.py` runner, which creates t
 
 ## Dependency and settings conventions
 
-`pyproject.toml` and `uv.lock` define the Python dependencies. Docker supplies Python 3.8.20; local Python must satisfy the declared Python 3.8 range. Update the lockfile along with dependency changes before rebuilding. Application settings are loaded from the selected `.env`, and file values override inherited application settings.
+`pyproject.toml` and `uv.lock` define the Python dependencies. Docker and local uv development use Python 3.12.16 and Django 5.2 LTS. Update the lockfile along with dependency changes before rebuilding. Application settings are loaded from the selected `.env`, and file values override inherited application settings.
 
 For the detailed Docker design, platform checks, and known limitations, see the [implementation report](REPORT__tomlized_docker_architecture.md).
 

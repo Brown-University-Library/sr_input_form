@@ -3,26 +3,28 @@ name = "disa-dj-project"
 version = "2.30.0"
 description = "Django web application for Stolen Relations data entry and public interfaces."
 readme = "README.md"
-requires-python = ">=3.8,<3.9"
+requires-python = "==3.12.16"
 dependencies = [
-    "asgiref==3.8.1",
-    "certifi==2026.10.23",
-    "charset-normalizer==2.0.12",
-    "django>=4.2,<5.0",
-    "idna==3.7",
-    "pymysql==1.1.1",
-    "python-dotenv==1.0.1",
-    "pytz==2024.1",
-    "requests==2.27.1",
-    "sqlalchemy==1.3.12",
-    "sqlparse==0.5.1",
-    "typing-extensions==4.12.2",
-    "urllib3==1.26.19",
+    "django~=5.2.0",
+    "pymysql~=1.2.0",
+    "python-dotenv~=1.0.0",
+    "pytz~=2024.1.0",
+    "requests~=2.27.0",
+    "sqlalchemy~=1.4.0",
 ]
 
 [dependency-groups]
 local = []
 staging = []
 prod = [
-    "mysqlclient==2.1.1",
+    "mysqlclient~=2.1.0",
+]
+
+[tool.uv]
+constraint-dependencies = [
+    "certifi>=2026.10.18",  # Minimum addresses a critical vulnerability.
+    "django>=5.2.20",  # Minimum addresses a critical vulnerability.
+    "greenlet==3.2.5",  # This release provides a prebuilt package for older Linux systems.
+    "mysqlclient>=2.1,<2.2",  # Keep the 2.1.x series until the server client libraries are upgraded.
+    "pymysql>=1.2.4",  # Includes the earlier critical fix and the 1.2.4 security fix.
 ]
