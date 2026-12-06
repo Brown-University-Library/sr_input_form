@@ -3,13 +3,15 @@ Django settings for disa_project.
 (for app-settings, see disa_app/settings_app.py)
 
 For more information on this file, see
-<https://docs.djangoproject.com/en/3.2/topics/settings/>
+<https://docs.djangoproject.com/en/5.2/topics/settings/>
 
 For the full list of settings and their values, see
-<https://docs.djangoproject.com/en/3.2/ref/settings/>
+<https://docs.djangoproject.com/en/5.2/ref/settings/>
 """
 
-import json, logging, os
+import json
+import logging
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -105,7 +107,7 @@ ROOT_URLCONF = 'config.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [ '%s/disa_app/disa_app_templates' % BASE_DIR ],
+        'DIRS': [f'{BASE_DIR}/disa_app/disa_app_templates'],
         # 'DIRS': template_dirs,
         'APP_DIRS': True,
         'OPTIONS': {
@@ -158,8 +160,6 @@ TIME_ZONE = 'America/New_York'  # original setting is 'UTC'
 
 USE_I18N = True
 
-USE_L10N = True
-
 USE_TZ = True
 
 
@@ -209,7 +209,7 @@ LOGGING = {
         'logfile': {
             'level':'DEBUG',
             'class':'logging.FileHandler',  # note: configure server to use system's log-rotate to avoid permissions issues
-            'filename': os.environ.get(u'DISA_DJ__LOG_PATH'),
+            'filename': os.environ['DISA_DJ__LOG_PATH'],
             'formatter': 'standard',
         },
         'console':{
@@ -227,14 +227,14 @@ LOGGING = {
         'disa_app': {
             # 'handlers': ['logfile', 'console'],  # leaving here as reminder that this is how to show output in the terminal
             'handlers': ['logfile', 'console'],
-            'level': os.environ.get(u'DISA_DJ__LOG_LEVEL'),
+            'level': os.environ['DISA_DJ__LOG_LEVEL'],
             'propagate': False
         },
     }
 }
 
-CACHE_TIMEOUT = int( os.environ.get('DISA_DJ__CACHE_TIMEOUT') )
-CACHE_PATH = Path(os.environ.get('DISA_DJ__CACHE_PATH'))
+CACHE_TIMEOUT = int(os.environ['DISA_DJ__CACHE_TIMEOUT'])
+CACHE_PATH = Path(os.environ['DISA_DJ__CACHE_PATH'])
 
 # Ensure that cache path is an absolute path; if not, make it absolute relative to BASE_DIR
 # This is only important for local development where the cache is stored in a relative path. In production, the cache path is already absolute.

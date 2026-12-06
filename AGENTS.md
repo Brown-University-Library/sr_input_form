@@ -2,6 +2,8 @@
 
 This file defines the canonical coding directives for this repository.
 
+Keep this file within 300 lines, including blank lines. Remove repeated guidance before shortening the project index.
+
 If other instruction files exist and conflict with this file, follow this file and treat the others as stale.
 
 ## Table of contents
@@ -13,16 +15,17 @@ If other instruction files exist and conflict with this file, follow this file a
 - [Front-end change guidance](#front-end-change-guidance)
 - [Tests](#tests)
 - [Change workflow expectations](#change-workflow-expectations)
+- [Privacy and publication](#privacy-and-publication)
 - [If instructions are missing or ambiguous](#if-instructions-are-missing-or-ambiguous)
 - [Agent project index](#agent-project-index)
 
 ## Project basics
 
 - Primary language: Python
-- Target runtime: Python 3.8, as specified by `pyproject.toml`
+- Target runtime: Python 3.12.16 and Django 5.2 LTS, as specified by `pyproject.toml`.
 - Dependency and execution tool for Docker, local, and server work: `uv`
 - The repository root is the directory containing this file, `.git/`, and `manage.py`.
-- Docker installs uv-managed Python 3.8.20; preserve the shared TOML Python range unless explicitly asked to change it.
+- Keep Docker's uv-managed Python patch in sync with `pyproject.toml`.
 
 ## How to run code
 
@@ -32,16 +35,15 @@ If other instruction files exist and conflict with this file, follow this file a
 - Run tests via: `uv run ./run_tests.py`
 - Run a selected test via: `uv run ./run_tests.py disa_app.tests.test_module`
 - Run Django management commands via: `uv run ./manage.py THE-COMMAND`
-- Host/server settings come from `../.env`; Docker mounts `../docker/`, creates its missing `.env` from the shared `sample_dot_env.txt` (Docker defaults), and exposes it through `/sr_project_stuff/.env`. Existing files are preserved. File values override inherited application settings.
+- Settings come from the outer `../.env`. Docker mounts `../docker/` and creates its missing `.env` from `sample_dot_env.txt`. The outer dotenv path points to that file inside the container. File values override inherited application settings.
 - Local SQLite setup uses the same sample with `DISA_DJ__DATABASE_URL` changed in the copied `../.env`, for example to `sqlite:///../DBs/DISA.sqlite`.
-- Docker commands use `docker compose exec web uv run --locked --offline --group local ...`; dependencies live at `/opt/venv`, managed Python at `/opt/python`. Rebuild after dependency changes.
+- Docker commands use `docker compose exec web uv run --locked --offline --group local ...`. Rebuild after dependency changes.
 
 ## Coding directives (Python)
 
 ### Type hints and imports
 
-- Use type hints that work on Python 3.8.
-- Use `typing.List`, `typing.Dict`, `typing.Optional`, and related forms where built-in generics or `X | None` would require a newer Python.
+- Annotate new functions and important variables using Python 3.12 syntax. Prefer built-in types such as `list[str]` and unions such as `str | None`.
 - Avoid adding imports that are not needed at runtime or for meaningful type clarity.
 
 ### Script structure
@@ -58,6 +60,12 @@ If other instruction files exist and conflict with this file, follow this file a
 - Prefer a local result and a final return when that improves clarity.
 - Do not define functions inside other functions.
 - Favor clarity and explicitness over cleverness.
+
+### Settings
+
+- Keep fixed, non-secret values in code. Read secrets and values that vary by environment from the outer dotenv file.
+- Read required values with `os.environ['NAME']` and JSON values with `json.loads(os.environ['NAME'])`.
+- Group related settings under short comments. Keep Django settings in `config/settings.py` and application settings in `disa_app/settings_app.py`. Preserve the separate settings used by the guarded test runner.
 
 ### Logging
 
@@ -89,6 +97,7 @@ If other instruction files exist and conflict with this file, follow this file a
 
 ### View-layer responsibilities
 
+- Write new application endpoints as function-based views.
 - `disa_app/views.py` should contain only view functions that directly handle endpoints listed in `config/urls.py`.
 - Views should parse request input, perform minimal validation, delegate substantive work to `disa_app/lib/`, and create the response.
 
@@ -123,12 +132,25 @@ If other instruction files exist and conflict with this file, follow this file a
 3. Update tests and run `uv run ./run_tests.py` against the generated test fixtures.
 4. If tests cannot run, state the reason and the exact command that remains to be run.
 
+### Local work and GitHub
+
+- Preserve the user's edits. Leave local changes uncommitted for review unless the user explicitly asks for a commit. Pushing changes, opening pull requests, posting comments, and closing issues each require authorization.
+- For authorized issue work, read the issue and comments first. Identify Codex visibly on new or edited posts. Begin new issue descriptions with `Created by Codex at the user's request.` and comments with `Codex response`.
+- Preserve an explicitly requested prompt record in the user's words, subject to the privacy rules below. Clearly distinguish the user's request from Codex's report.
+- Verify posted text and links. Report what changed, which checks ran, and what still needs review. Keep issues open unless the user asks for closure.
+
 ### Commit messages
 
 - Do not commit on your own. Use the bullets below only when asked to prepare commits and commit.
 - Group related files into focused commits; do not require a separate commit for every file.
 - Keep each commit message brief, with no more than ten words.
 - Write messages in the present tense so they complete the phrase "This commit..." Begin with a fitting verb such as "Adds," "Implements," or "Updates."
+
+## Privacy and publication
+
+- Review tracked files, GitHub text, and attachments for private information before sharing. Keep server identities, credentials, personal information, and sensitive working notes out of public and private repositories alike. Use relative paths in documentation and examples.
+- Discuss security findings privately with the user. Describe general improvements and check results in repository updates. If wording could reveal sensitive information, show the user the proposed wording privately and wait for confirmation before posting.
+- Keep server deployment instructions outside READMEs.
 
 ## If instructions are missing or ambiguous
 
