@@ -648,6 +648,29 @@ def data_person_link_referents( request ):
     return resp
 
 @shib_login
+def data_person_referent_note( request ):
+    """Adds a note to a referent's researcher log (no change to Person membership)."""
+    log.debug( '\n\nstarting data_person_referent_note()' )
+    if request.method != 'POST':
+        return HttpResponseBadRequest( '400 / Bad Request – Invalid Method (must be POST)' )
+    try:
+        payload = json.loads( request.body.decode( 'utf-8' ) )
+    except (TypeError, ValueError, UnicodeDecodeError):
+        return HttpResponseBadRequest( '400 / Bad Request – Invalid JSON' )
+
+    referent_uuid = payload.get( 'referent_uuid', '' )
+    note = ( payload.get( 'note', '' ) or payload.get( 'researcher_note', '' ) or '' ).strip()
+    if not referent_uuid or not note:
+        return HttpResponseBadRequest( '400 / Bad Request – requires referent_uuid and note' )
+
+    by_value = request.user.username or request.user.get_username() or str( request.user.id )
+
+    context: dict = view_data_person_manager.add_referent_note( referent_uuid, by_value, note )
+    resp = HttpResponse( json.dumps(context, sort_keys=True, indent=2), content_type='application/json; charset=utf-8' )
+    return resp
+
+
+@shib_login
 def data_person_unlink_referent( request ):
     """Unlinks a referent from a person via the Unify_unlinkReferentFromPerson stored procedure."""
     log.debug( '\n\nstarting data_person_unlink_referents()' )

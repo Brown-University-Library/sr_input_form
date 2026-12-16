@@ -28,6 +28,18 @@ export class PersonEditorView {
       person: null,
     };
 
+    // Tabulator 5 builds tables asynchronously: calling setData()/getData()
+    // before the "tableBuilt" event throws (renderer is null). Track build
+    // state and queue the latest pending update until the table is ready.
+    this.tableBuilt = {
+      referent: false,
+      person: false,
+    };
+    this.pendingTableUpdates = {
+      referent: null,
+      person: null,
+    };
+
     this.handleReferentAddClick = this.handleReferentAddClick.bind(this);
     this.handlePersonMembershipClick =
       this.handlePersonMembershipClick.bind(this);
@@ -69,6 +81,25 @@ export class PersonEditorView {
         this.handlers.onCreateNewPerson?.();
       });
     }
+  }
+
+  // Runs `update` now if the table is built; otherwise keeps only the latest
+  // update and runs it when the table's "tableBuilt" event fires.
+  runWhenTableBuilt(key, update) {
+    if (this.tableBuilt[key]) {
+      update();
+      return;
+    }
+    this.pendingTableUpdates[key] = update;
+  }
+
+  watchTableBuilt(key) {
+    this.tables[key].on("tableBuilt", () => {
+      this.tableBuilt[key] = true;
+      const pending = this.pendingTableUpdates[key];
+      this.pendingTableUpdates[key] = null;
+      pending?.();
+    });
   }
 
   notifyPersonDataChanged() {
@@ -216,10 +247,13 @@ export class PersonEditorView {
         layout: "fitDataStretch",
         height: "600px",
       });
-      this.tables.referent.off("cellClick", this.handleReferentAddClick);
       this.tables.referent.on("cellClick", this.handleReferentAddClick);
+      this.watchTableBuilt("referent");
     } else {
-      this.tables.referent.setData(state.pendingAdds ?? []);
+      const referentRows = state.pendingAdds ?? [];
+      this.runWhenTableBuilt("referent", () =>
+        this.tables.referent.setData(referentRows),
+      );
     }
 
     /* NOT WORKING FOR SOME REASON
@@ -241,7 +275,6 @@ export class PersonEditorView {
         columns: PERSON_TABLE_COLUMNS,
         layout: "fitDataStretch",
       });
-      this.tables.person.off("cellClick", this.handlePersonMembershipClick);
       this.tables.person.on("cellClick", this.handlePersonMembershipClick);
 
       // watch for table data changes so we can show/hide the save/cancel controllers
@@ -260,18 +293,21 @@ export class PersonEditorView {
         );
       }
 
-      // initial visibility based on initial table data
-      this.notifyPersonDataChanged();
+      this.watchTableBuilt("person");
+
+      // initial visibility based on initial table data (once the table is built)
+      this.runWhenTableBuilt("person", () => this.notifyPersonDataChanged());
     } else {
       console.log("*** Updating person table data with", state.personData);
-      this.tables.person.setData(
-        (state.personData ?? []).map((row) => ({
-          ...row,
-          membershipStatus: row.membershipStatus ?? "existing",
-        })),
-      );
-      // update state and controllers after programmatic setData
-      this.notifyPersonDataChanged();
+      const personRows = (state.personData ?? []).map((row) => ({
+        ...row,
+        membershipStatus: row.membershipStatus ?? "existing",
+      }));
+      this.runWhenTableBuilt("person", () => {
+        this.tables.person.setData(personRows);
+        // update state and controllers after programmatic setData
+        this.notifyPersonDataChanged();
+      });
     }
   }
 
@@ -299,7 +335,8 @@ export class PersonEditorView {
     const hasPending = rows.some(
       (r) =>
         (r?.membershipStatus ?? "existing") === "added" ||
-        (r?.membershipStatus ?? "existing") === "removed",
+        (r?.membershipStatus ?? "existing") === "removed" ||
+        (typeof r?.notes === "string" && r.notes.trim() !== ""),
     );
     // record that the function ran (useful for runtime checks in tests/dev)
     try {

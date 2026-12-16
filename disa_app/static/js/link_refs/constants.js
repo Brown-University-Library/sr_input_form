@@ -28,6 +28,7 @@ export const API_ENDPOINTS = Object.freeze({
   SAVE_PERSON_CHANGES: "/data/person/link-referents/",
   UNLINK_PERSON_REFERENT: "/data/person/unlink-referent/",
   PERSON_CREATE: "/data/person/create/",
+  REFERENT_LINK_NOTE: "/data/person/referent-link-note/",
 });
 
 export const DEFAULT_STATE = Object.freeze({

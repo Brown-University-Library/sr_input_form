@@ -109,6 +109,7 @@ export async function savePersonChanges(payload = {}) {
   console.log("savePersonChanges XXX", payload);
   const addReferents = removeDashesFromUuids(payload.addReferents ?? []),
     removeReferents = removeDashesFromUuids(payload.removeReferents ?? []),
+    noteReferents = removeDashesFromUuids(payload.noteReferents ?? []),
     linkTargetReferentUuid = removeDashesFromUuid(payload.linkTargetReferent?.referent_uuid ?? null),
     researcherNote = payload.notes ?? "",
     referentNotesByUuid = payload.referentNotes ?? {},
@@ -160,6 +161,23 @@ export async function savePersonChanges(payload = {}) {
         // person_uuid: personUuid,
         // referent_uuid: referentUuid,
         // researcher_note: researcherNote,
+      }),
+    );
+    responses.push(response);
+  }
+
+  // Call API to log notes on existing (unchanged) Referents
+
+  for (const referentUuid of noteReferents) {
+    const note = (referentNotesByUuid[formatUuid(referentUuid)] ?? "").trim();
+    if (!note) {
+      continue;
+    }
+    const response = await fetchJson(
+      API_ENDPOINTS.REFERENT_LINK_NOTE,
+      buildRequestOptions({
+        referent_uuid: referentUuid,
+        note,
       }),
     );
     responses.push(response);

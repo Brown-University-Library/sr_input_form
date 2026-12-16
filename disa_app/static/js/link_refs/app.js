@@ -36,8 +36,7 @@ export class LinkRefsApp {
       onCreateNewPerson: () => {
         const personUuid = null; // New person has no UUID yet
         this.state = selectPersonAndOpenEditor(this.state, personUuid);
-        this.goTo(VIEW_KEYS.EDIT_PERSON);
-        this.render();
+        this.goTo(VIEW_KEYS.EDIT_PERSON); // goTo() also renders
       },
       onSelectExistingPerson: () => this.goTo(VIEW_KEYS.SELECT_PERSON),
     });
@@ -45,8 +44,7 @@ export class LinkRefsApp {
     this.views.personSelector.bindEvents({
       onPersonSelected: (personUuid) => {
         this.state = selectPersonAndOpenEditor(this.state, personUuid);
-        this.goTo(VIEW_KEYS.EDIT_PERSON);
-        this.render();
+        this.goTo(VIEW_KEYS.EDIT_PERSON); // goTo() also renders
       },
     });
 
@@ -60,8 +58,7 @@ export class LinkRefsApp {
       onCreateNewPerson: () => {
         const personUuid = null; // New person has no UUID yet
         this.state = selectPersonAndOpenEditor(this.state, personUuid);
-        this.goTo(VIEW_KEYS.EDIT_PERSON);
-        this.render();
+        this.goTo(VIEW_KEYS.EDIT_PERSON); // goTo() also renders
       },
 
       onPersonDataChanged: (rows = []) => {
@@ -97,10 +94,20 @@ export class LinkRefsApp {
           .filter((row) => (row.membershipStatus ?? "existing") === "removed")
           .map((row) => row.referent_uuid)
           .filter(Boolean);
+        // Existing (unchanged) referents that have a new note to log
+        const referentsWithNotes = personRows
+          .filter((row) => (row.membershipStatus ?? "existing") === "existing")
+          .filter((row) => (row.notes ?? "").trim() !== "")
+          .map((row) => row.referent_uuid)
+          .filter(Boolean);
         const linkTargetReferent =
           personRows.find((row) => row.membershipStatus === "existing") ??
           referentsToRemove[0];
-        if (referentsToAdd.length === 0 && referentsToRemove.length === 0) {
+        if (
+          referentsToAdd.length === 0 &&
+          referentsToRemove.length === 0 &&
+          referentsWithNotes.length === 0
+        ) {
           return;
         }
 
@@ -108,6 +115,7 @@ export class LinkRefsApp {
           selectedPersonUuid: this.state.selectedPersonUuid,
           addReferents: referentsToAdd,
           removeReferents: referentsToRemove,
+          noteReferents: referentsWithNotes,
           linkTargetReferent,
           notes: this.state.notes ?? "",
           referentNotes: notesByReferentUUID,

@@ -144,6 +144,30 @@ def link_referent_to_person(referent_uuid: str, person_uuid: str, by_value: str,
             cursor.close()
         connection.close()
 
+def add_referent_note(referent_uuid: str, by_value: str, note: str) -> dict:
+    """Adds a 'note' entry to a referent's researcher log via the database stored procedure."""
+    log.debug('starting view_data_person_manager.add_referent_note()')
+    engine = create_engine(settings_app.DB_URL, echo=False)
+    connection = engine.raw_connection()
+    cursor = None
+    try:
+        cursor = connection.cursor()
+        cursor.callproc(
+            'Unify_addIsPersonResearcherLogEntryByReferentUUID',
+            [referent_uuid, 'note', by_value, note],
+        )
+        connection.commit()
+        return {'referent_uuid': referent_uuid}
+    except Exception:
+        connection.rollback()
+        log.exception('problem calling Unify_addIsPersonResearcherLogEntryByReferentUUID')
+        raise
+    finally:
+        if cursor is not None:
+            cursor.close()
+        connection.close()
+
+
 def link_referents(referent_uuid_1: str, referent_uuid_2: str, by_value: str, note: str) -> dict:
     """Unifies two referents into the same person via the database stored procedure."""
     log.debug('starting view_data_person_manager.link_referents()')

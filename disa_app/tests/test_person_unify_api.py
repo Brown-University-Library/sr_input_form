@@ -113,3 +113,58 @@ class LinkReferentApiTest(TestCase):
             'researcher',
             'These two referents describe the same person.'
         )
+
+
+class ReferentLinkNoteManagerTest(TestCase):
+    """Checks that add_referent_note() calls the researcher-log stored procedure."""
+
+    @patch('disa_app.lib.view_data_person_manager.create_engine')
+    def test_add_referent_note_calls_log_procedure_with_note_type(self, mock_create_engine):
+        cursor = MagicMock()
+        connection = mock_create_engine.return_value.raw_connection.return_value
+        connection.cursor.return_value = cursor
+
+        from disa_app.lib import view_data_person_manager
+        result = view_data_person_manager.add_referent_note('referent-1', 'researcher', 'A note')
+
+        self.assertEqual({'referent_uuid': 'referent-1'}, result)
+        cursor.callproc.assert_called_once_with(
+            'Unify_addIsPersonResearcherLogEntryByReferentUUID',
+            ['referent-1', 'note', 'researcher', 'A note'],
+        )
+        connection.commit.assert_called_once_with()
+        connection.close.assert_called_once_with()
+
+
+class ReferentLinkNoteApiTest(TestCase):
+    """Checks the referent-link-note API endpoint."""
+
+    def setUp(self):
+        user = User.objects.create_user(username='researcher', password='pw')
+        self.client.force_login(user)
+
+    def test_post_adds_note_using_authenticated_user_as_by_value(self):
+        with patch('disa_app.views.view_data_person_manager.add_referent_note') as mock_add_note:
+            mock_add_note.return_value = {'referent_uuid': '11111111111111111111111111111111'}
+            response = self.client.post(
+                reverse('data_person_referent_link_note_url'),
+                data=json.dumps({'referent_uuid': '11111111111111111111111111111111', 'note': '  Same person  '}),
+                content_type='application/json',
+            )
+        self.assertEqual(200, response.status_code)
+        self.assertEqual({'referent_uuid': '11111111111111111111111111111111'}, json.loads(response.content))
+        mock_add_note.assert_called_once_with('11111111111111111111111111111111', 'researcher', 'Same person')
+
+    def test_post_without_note_is_rejected(self):
+        with patch('disa_app.views.view_data_person_manager.add_referent_note') as mock_add_note:
+            response = self.client.post(
+                reverse('data_person_referent_link_note_url'),
+                data=json.dumps({'referent_uuid': '11111111111111111111111111111111', 'note': '   '}),
+                content_type='application/json',
+            )
+        self.assertEqual(400, response.status_code)
+        mock_add_note.assert_not_called()
+
+    def test_get_is_rejected(self):
+        response = self.client.get(reverse('data_person_referent_link_note_url'))
+        self.assertEqual(400, response.status_code)

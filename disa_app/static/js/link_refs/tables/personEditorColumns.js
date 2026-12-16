@@ -105,7 +105,7 @@ export const PERSON_TABLE_COLUMNS = [
     width: 100,
   },
   {
-    title: "Activity log",
+    title: "Activity log (click to view)",
     field: "researcher_log",
     formatter: (cell) => formatResearcherLogSummary(cell.getValue()),
     variableHeight: true,
@@ -116,8 +116,43 @@ export const PERSON_TABLE_COLUMNS = [
     width: 300,
   },
   {
-    title: "New note (click to edit)",
+    title: "Add note to log",
     field: "notes",
+    // Blank note -> "Create note" button; otherwise show the (unsaved) note text.
+    // Built as DOM nodes so user-typed text is never interpreted as HTML.
+    //
+    // Click handling lives on these elements, not in a column `cellClick`:
+    // because the column has an `editor`, Tabulator's Edit module puts its own
+    // click listener on the cell and calls e.stopPropagation() there, so a
+    // column-level cellClick never fires. A listener on the inner element runs
+    // first; we stop the event and open the editor ourselves.
+    formatter: (cell) => {
+      const value = cell.getValue();
+      const hasNote = typeof value === "string" && value.trim() !== "";
+      let element;
+
+      if (hasNote) {
+        element = document.createElement("span");
+        element.className = "link-refs-note-text";
+        element.style.whiteSpace = "pre-wrap";
+        element.style.cursor = "pointer";
+        element.title = "Click to edit note";
+        element.textContent = value;
+      } else {
+        element = document.createElement("button");
+        element.type = "button";
+        element.className = "btn btn-sm btn-outline-secondary link-refs-create-note-btn";
+        element.textContent = "Create note";
+      }
+
+      element.addEventListener("click", (e) => {
+        e.stopPropagation();
+        cell.edit(true); // `true` forces editing despite editable: false
+      });
+      return element;
+    },
+    // Plain clicks elsewhere in the cell don't open the editor.
+    editable: () => false,
     editor: "textarea",
     editorParams: {
       elementAttributes: {

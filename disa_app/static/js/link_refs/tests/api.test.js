@@ -225,6 +225,40 @@ test("PersonEditorView syncs the latest table rows back into app state", () => {
   assertEqual(latestRows[1].membershipStatus, "added");
 });
 
+test("savePersonChanges posts notes for existing referents to the referent-link-note endpoint", async () => {
+  const calls = [];
+
+  await withMockFetch(async (url, options) => {
+    calls.push({ url, options, body: JSON.parse(options.body) });
+    return {
+      ok: true,
+      json: async () => ({ referent_uuid: "2a18eb5442964353b170a114b74d0f3c" }),
+      text: async () => "",
+    };
+  }, async () => {
+    const personUuid = await savePersonChanges({
+      selectedPersonUuid: "14534866-a186-11f1-8fd5-f6377c59bb4e",
+      addReferents: [],
+      removeReferents: [],
+      noteReferents: [
+        "2a18eb54-4296-4353-b170-a114b74d0f3c",
+        "2cd989ac-c258-41e6-9388-682ff80edde1",
+      ],
+      referentNotes: {
+        "2a18eb54-4296-4353-b170-a114b74d0f3c": "  Same Harry as in the 1755 ad  ",
+        "2cd989ac-c258-41e6-9388-682ff80edde1": "   ",
+      },
+    });
+
+    assertEqual(personUuid, "14534866-a186-11f1-8fd5-f6377c59bb4e");
+    assertEqual(calls.length, 1); // blank note is skipped
+    assertEqual(calls[0].url, "/data/person/referent-link-note/");
+    assertEqual(calls[0].options.method, "POST");
+    assertEqual(calls[0].body.referent_uuid, "2a18eb5442964353b170a114b74d0f3c");
+    assertEqual(calls[0].body.note, "Same Harry as in the 1755 ad");
+  });
+});
+
 test("savePersonChanges hits the link and unlink endpoints using the Django payload contract", async () => {
   const originalCookieDescriptor = Object.getOwnPropertyDescriptor(Document.prototype, "cookie") ?? Object.getOwnPropertyDescriptor(document, "cookie");
   const calls = [];
