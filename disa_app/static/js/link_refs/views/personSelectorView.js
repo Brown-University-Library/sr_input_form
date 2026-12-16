@@ -5,12 +5,22 @@ import { PERSON_SELECTOR_COLUMNS } from "../tables/index.js";
 export class PersonSelectorView {
   constructor() {
     this.root = qs(`#${SELECTOR_IDS.EXISTING_PEOPLE_TABLE}`);
+    this.newPersonButton_selectView = qs(
+      `#${SELECTOR_IDS.CREATE_NEW_PERSON_BUTTON_SELECT_VIEW}`,
+    );
     this.table = null;
     this.handlers = {};
   }
 
-  bindEvents({ onPersonSelected }) {
+  bindEvents({ onPersonSelected, onCreateNewPerson }) {
     this.handlers.onPersonSelected = onPersonSelected;
+    this.handlers.onCreateNewPerson = onCreateNewPerson;
+
+    if (this.newPersonButton_selectView) {
+      this.newPersonButton_selectView.addEventListener("click", () => {
+        this.handlers.onCreateNewPerson?.();
+      });
+    }
   }
 
   render(data = []) {

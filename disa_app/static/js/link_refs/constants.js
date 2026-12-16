@@ -20,6 +20,7 @@ export const SELECTOR_IDS = Object.freeze({
   SAVE_STATUS_MESSAGE: "save-status-message",
   CHANGE_PERSON_BUTTON: "change-person",
   CREATE_NEW_PERSON_BUTTON_EDIT_VIEW: "new-person-edit-view",
+  CREATE_NEW_PERSON_BUTTON_SELECT_VIEW: "new-person-select-view",
 });
 
 export const API_ENDPOINTS = Object.freeze({

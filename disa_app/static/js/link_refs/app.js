@@ -46,6 +46,12 @@ export class LinkRefsApp {
         this.state = selectPersonAndOpenEditor(this.state, personUuid);
         this.goTo(VIEW_KEYS.EDIT_PERSON); // goTo() also renders
       },
+
+      onCreateNewPerson: () => {
+        const personUuid = null; // New person has no UUID yet
+        this.state = selectPersonAndOpenEditor(this.state, personUuid);
+        this.goTo(VIEW_KEYS.EDIT_PERSON); // goTo() also renders
+      },
     });
 
     this.views.personEditor.bindEvents({
