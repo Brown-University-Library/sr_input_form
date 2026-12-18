@@ -41,24 +41,28 @@ export function pluralizeReferents(count) {
 }
 
 // Parses a date string in the format "YYYY-MM-DD_HHMMSSffffff"
-// (what is stored in the database Person logs) and returns a Date object
+// (the researcher-log keys stored in the database Person logs) and returns
+// a Date object. Keys may carry a "_NNN" suffix added by the database to
+// avoid collisions; it is ignored.
 
 export function parseDatabaseDate(dateString) {
   const match = dateString.match(
-    /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})(\d{6})$/,
+    /^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})(\d{6})(?:_\d+)?$/,
   );
 
   if (!match) throw new Error("Invalid date format");
 
-  const [, year, month, day, hour, minute, second, milliseconds] = match;
+  const [, year, month, day, hour, minute, second, microseconds] = match;
 
   return new Date(
-    Number(year),
-    Number(month) - 1, // Months are zero-based
-    Number(day),
-    Number(hour),
-    Number(minute),
-    Number(second),
-    Number(milliseconds.slice(0, 3)),
+    Date.UTC(
+      Number(year),
+      Number(month) - 1, // Months are zero-based
+      Number(day),
+      Number(hour),
+      Number(minute),
+      Number(second),
+      Number(microseconds.slice(0, 3)), // milliseconds
+    ),
   );
 }

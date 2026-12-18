@@ -31,38 +31,113 @@ export const REFERENT_TABLE_COLUMNS = [
 // Person table columns for Tabulator
 // (with some helper functions)
 
-function formatResearcherLogSummary(logJson) {
-  const logEntries = Object.entries(logJson ?? {})
-    .sort((a, b) => b[0] - a[0])
-    .map(([timestamp, {by, note, type}]) => {
-      return { timestamp, by, note, type };
-    });
+// Human-readable labels for researcher-log entry types
+const LOG_TYPE_LABELS = {
+  init_person: "Person created",
+  link_referent: "Linked",
+  unlink_referent: "Unlinked",
+  unify_referents: "Merged",
+  note: "Note",
+};
 
-  const summary = logEntries
-  .map(({ timestamp, by, note, type }) => `${type}`)
-  .join("; ");
+// Log types hidden from the summary (auto-generated alongside real actions)
+const LOG_TYPES_HIDDEN_FROM_SUMMARY = new Set(["init_person"]);
 
-  return summary || "No activity";
+// The researcher-written part of a log entry: the whole note for `note`
+// entries; otherwise the text inside the trailing `Reason: "…"`, if any.
+function extractLogReason({ type, note }) {
+  if (typeof note !== "string") {
+    return "";
+  }
+  if (type === "note") {
+    return note.trim();
+  }
+  const match = note.match(/Reason: "([\s\S]*)"\s*$/);
+  return match ? match[1].trim() : "";
 }
 
+// Log entries as [timestampKey, entry] pairs, newest first. Keys are
+// "YYYY-MM-DD_HHMMSSffffff" (plus "_NNN" on collisions), which sort
+// chronologically as strings.
+function sortedLogEntries(logJson) {
+  return Object.entries(logJson ?? {}).sort(([a], [b]) =>
+    a < b ? 1 : a > b ? -1 : 0,
+  );
+}
+
+// Escapes text for safe insertion into an HTML string.
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function formatLogDate(timestampKey) {
+  try {
+    return parseDatabaseDate(timestampKey).toLocaleDateString(
+      undefined,
+      { day: "numeric", month: "short", year: "numeric" },
+    );
+  } catch (e) {
+    return "";
+  }
+}
+
+// Summary: the most recent researcher reason/note, with its action and date,
+// e.g. “The OG Harry” (Linked, 16 Dec 2026). If no entry has a reason, shows
+// the latest action and date. Returns a DOM node so log text is never
+// interpreted as HTML.
+function formatResearcherLogSummary(logJson) {
+  const entries = sortedLogEntries(logJson)
+    .map(([timestamp, entry]) => ({ timestamp, ...(entry ?? {}) }))
+    .filter(({ type }) => !LOG_TYPES_HIDDEN_FROM_SUMMARY.has(type));
+
+  const element = document.createElement("span");
+
+  if (entries.length === 0) {
+    element.textContent = "No activity";
+    return element;
+  }
+
+  // e.g. ["Linked", "16 Dec 2026"] (date omitted if unparseable)
+  const describe = ({ type, timestamp }) =>
+    [LOG_TYPE_LABELS[type] ?? type ?? "Activity", formatLogDate(timestamp)]
+      .filter(Boolean);
+
+  const withReason = entries.find((entry) => extractLogReason(entry) !== "");
+
+  element.textContent = withReason
+    ? `“${extractLogReason(withReason)}” (${describe(withReason).join(", ")})`
+    : describe(entries[0]).join(" · ");
+  return element;
+}
+
+// Full log for the click popup, newest first. All log text is HTML-escaped
+// first; only then are UUIDs (hex + dashes, unaffected by escaping) wrapped
+// in <abbr> tags, so researcher-typed text can never inject markup.
 function formatResearcherLogDetails(logJson) {
-  const logHTML = Object.entries(logJson ?? {})
-  .sort((a, b) => b[0] - a[0])
-  .map(([timestamp, {by, note, type}]) => {
-    
-    timestamp = parseDatabaseDate(timestamp).toLocaleString();
+  const logHTML = sortedLogEntries(logJson)
+  .map(([timestampKey, { by, note, type } = {}]) => {
+    let timestamp;
+    try {
+      timestamp = parseDatabaseDate(timestampKey).toLocaleString();
+    } catch (e) {
+      timestamp = timestampKey;
+    }
 
-    note = note.replaceAll(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g, (match) => {
-      return `<abbr title="${match}">${match.slice(0, 4)}</abbr>`;
-    });
-    note = note.replaceAll('"', "&quot;");
-    const popup = `
+    const noteHTML = escapeHtml(note).replaceAll(
+      /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g,
+      (match) => `<abbr title="${match}">${match.slice(0, 4)}</abbr>`,
+    );
+
+    return `
       <li>
-        <strong>${timestamp}: ${type} (${by})</strong>
-        <p>${note}</p>
+        <strong>${escapeHtml(timestamp)}: ${escapeHtml(type)} (${escapeHtml(by)})</strong>
+        <p>${noteHTML}</p>
       </li>`;
-
-    return popup;
   }).join("");
   return `<ul>${logHTML}</ul>`;
 }
@@ -142,7 +217,7 @@ export const PERSON_TABLE_COLUMNS = [
         element = document.createElement("button");
         element.type = "button";
         element.className = "btn btn-sm btn-outline-secondary link-refs-create-note-btn";
-        element.textContent = "Create note";
+        element.textContent = "Create log note";
       }
 
       element.addEventListener("click", (e) => {
