@@ -21,7 +21,6 @@ export const REFERENT_TABLE_COLUMNS = [
   {
     title: "UUID",
     field: "referent_uuid",
-    formatter: (cell) => `<abbr title="${cell.getValue()}">${cell.getValue().slice(0, 6)}</abbr>&hellip;`,
     headerFilter: "input",
     width: 120,
   },
@@ -178,7 +177,6 @@ export const PERSON_TABLE_COLUMNS = [
   {
     title: "UUID",
     field: "referent_uuid",
-    formatter: (cell) => `<abbr title="${cell.getValue()}">${cell.getValue().slice(0, 6)}</abbr>&hellip;`,
     headerFilter: "input",
     width: 100,
   },
