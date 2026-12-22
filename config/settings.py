@@ -3,13 +3,18 @@ Django settings for disa_project.
 (for app-settings, see disa_app/settings_app.py)
 
 For more information on this file, see
-<https://docs.djangoproject.com/en/3.2/topics/settings/>
+<https://docs.djangoproject.com/en/5.2/topics/settings/>
 
 For the full list of settings and their values, see
-<https://docs.djangoproject.com/en/3.2/ref/settings/>
+<https://docs.djangoproject.com/en/5.2/ref/settings/>
 """
 
-import json, logging, os
+import json
+import logging
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
 
 log = logging.getLogger(__name__)
 
@@ -18,6 +23,46 @@ log = logging.getLogger(__name__)
 BASE_DIR = os.path.dirname( os.path.dirname(os.path.abspath(__file__)) )
 # log.debug( f'BASE_DIR, ``{BASE_DIR}``' )
 # BASE_DIR is the path to the project (no end-slash)
+
+## load the outer dotenv file for host, server, and Docker use
+DOTENV_PATH = Path(BASE_DIR).parent / '.env'
+if not DOTENV_PATH.is_file():
+    raise RuntimeError(f'Required dotenv file not found: {DOTENV_PATH}')
+load_dotenv(dotenv_path=DOTENV_PATH, override=True)
+
+REQUIRED_ENVIRONMENT_KEYS = (
+    'DISA_DJ__SECRET_KEY',
+    'DISA_DJ__DEBUG_JSON',
+    'DISA_DJ__ADMINS_JSON',
+    'DISA_DJ__ALLOWED_HOSTS',
+    'DISA_DJ__DATABASES_JSON',
+    'DISA_DJ__STATIC_URL',
+    'DISA_DJ__STATIC_ROOT',
+    'DISA_DJ__SERVER_EMAIL',
+    'DISA_DJ__EMAIL_HOST',
+    'DISA_DJ__EMAIL_PORT',
+    'DISA_DJ__LOG_PATH',
+    'DISA_DJ__LOG_LEVEL',
+    'DISA_DJ__CACHE_TIMEOUT',
+    'DISA_DJ__CACHE_PATH',
+    'DISA_DJ__README_URL',
+    'DISA_DJ__MAINTENANCE_MODE_JSON',
+    'DISA_DJ__DENORMALIZED_JSON_URL',
+    'DISA_DJ__DENORMALIZED_JSON_PATH',
+    'DISA_DJ__BROWSE_JSON_URL',
+    'DISA_DJ__BROWSE_JSON_PATH',
+    'DISA_DJ__DATABASE_URL',
+    'DISA_DJ__SUPER_USERS_JSON',
+    'DISA_DJ__STAFF_USERS_JSON',
+    'DISA_DJ__STAFF_GROUP',
+    'DISA_DJ__TEST_META_DCT_JSON',
+    'DISA_DJ__LOGIN_PROBLEM_EMAIL',
+    'DISA_DJ__BROWSE_USERPASS_JSON',
+)
+missing_environment_keys = [key for key in REQUIRED_ENVIRONMENT_KEYS if key not in os.environ]
+if missing_environment_keys:
+    missing_key_names = ', '.join(missing_environment_keys)
+    raise RuntimeError(f'Required environment settings are missing: {missing_key_names}')
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/1.11/howto/deployment/checklist/
@@ -62,7 +107,7 @@ ROOT_URLCONF = 'config.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [ '%s/disa_app/disa_app_templates' % BASE_DIR ],
+        'DIRS': [f'{BASE_DIR}/disa_app/disa_app_templates'],
         # 'DIRS': template_dirs,
         'APP_DIRS': True,
         'OPTIONS': {
@@ -115,8 +160,6 @@ TIME_ZONE = 'America/New_York'  # original setting is 'UTC'
 
 USE_I18N = True
 
-USE_L10N = True
-
 USE_TZ = True
 
 
@@ -166,7 +209,7 @@ LOGGING = {
         'logfile': {
             'level':'DEBUG',
             'class':'logging.FileHandler',  # note: configure server to use system's log-rotate to avoid permissions issues
-            'filename': os.environ.get(u'DISA_DJ__LOG_PATH'),
+            'filename': os.environ['DISA_DJ__LOG_PATH'],
             'formatter': 'standard',
         },
         'console':{
@@ -184,12 +227,30 @@ LOGGING = {
         'disa_app': {
             # 'handlers': ['logfile', 'console'],  # leaving here as reminder that this is how to show output in the terminal
             'handlers': ['logfile', 'console'],
-            'level': os.environ.get(u'DISA_DJ__LOG_LEVEL'),
+            'level': os.environ['DISA_DJ__LOG_LEVEL'],
             'propagate': False
         },
     }
 }
 
+CACHE_TIMEOUT = int(os.environ['DISA_DJ__CACHE_TIMEOUT'])
+CACHE_PATH = Path(os.environ['DISA_DJ__CACHE_PATH'])
 
-## https://docs.djangoproject.com/en/1.11/topics/cache/
-CACHES = json.loads( os.environ['DISA_DJ__CACHES_JSON'] )
+# Ensure that cache path is an absolute path; if not, make it absolute relative to BASE_DIR
+# This is only important for local development where the cache is stored in a relative path. In production, the cache path is already absolute.
+if not os.path.isabs(CACHE_PATH):
+    CACHE_LOCATION = str((Path(BASE_DIR) / CACHE_PATH).resolve())
+else:
+    CACHE_LOCATION = CACHE_PATH
+
+CACHES = {
+  "default": {
+    "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+    "LOCATION": CACHE_LOCATION,
+    "TIMEOUT": CACHE_TIMEOUT,
+    "OPTIONS": {
+        "MAX_ENTRIES": 1000
+    }
+  }
+}
+

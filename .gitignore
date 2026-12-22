@@ -10,3 +10,11 @@ denormalized_formatted.json
 denormalized.json
 env
 migrations
+.venv
+disa_app/node_modules/*
+
+.env
+.env.*
+.env_*
+.ruff_cache/
+.pytest_cache/
