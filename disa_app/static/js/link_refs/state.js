@@ -152,6 +152,25 @@ export function selectPersonAndOpenEditor(currentState, personUuid) {
   return setCurrentView(withEditorData, VIEW_KEYS.EDIT_PERSON);
 }
 
+// True if any row of the person table has changes that haven't been saved.
+// `draftNote` ({ referentUuid, text }) is a note still being typed; it takes
+// the place of that row's stored note.
+export function hasPendingChanges(rows = [], draftNote = null) {
+  return rows.some((row) => {
+    const status = row?.membershipStatus ?? "existing";
+    const note =
+      draftNote && row?.referent_uuid === draftNote.referentUuid
+        ? draftNote.text
+        : row?.notes;
+
+    return (
+      status === "added" ||
+      status === "removed" ||
+      (typeof note === "string" && note.trim() !== "")
+    );
+  });
+}
+
 export function loadInitialData(currentState, { peopleData, referentData }) {
   return {
     ...currentState,

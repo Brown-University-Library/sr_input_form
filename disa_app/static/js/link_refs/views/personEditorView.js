@@ -1,6 +1,7 @@
 import { qs, setHidden } from "../utils/dom.js";
 import { formatUuid } from "../utils/uuid.js";
 import { SELECTOR_IDS } from "../constants.js";
+import { hasPendingChanges } from "../state.js";
 import {
   REFERENT_TABLE_COLUMNS,
   PERSON_TABLE_COLUMNS,
@@ -130,18 +131,38 @@ export class PersonEditorView {
 
   // Called on each keystroke in the person table; ignores the header filters.
   handleNoteInput(event) {
-    const { target } = event;
-    if (!target.matches("textarea") || !target.closest(".tabulator-row")) {
-      return;
+    const draftNote = this.getDraftNote(event.target);
+    if (draftNote) {
+      this.updateChangeControllersVisibility(draftNote);
+    }
+  }
+
+  // Returns the note being typed in `element`, or null if it isn't a note editor.
+  getDraftNote(element) {
+    const rowElement = element?.matches("textarea")
+      ? element.closest(".tabulator-row")
+      : null;
+
+    if (!rowElement || !this.personTableRoot?.contains(rowElement)) {
+      return null;
     }
 
-    const row = this.tables.person?.getRow(target.closest(".tabulator-row"));
-    if (row) {
-      this.updateChangeControllersVisibility({
-        referentUuid: row.getData().referent_uuid,
-        text: target.value,
-      });
+    const row = this.tables.person?.getRow(rowElement);
+    return row
+      ? { referentUuid: row.getData().referent_uuid, text: element.value }
+      : null;
+  }
+
+  // Includes a note that is still being typed.
+  hasUnsavedChanges() {
+    if (!this.tableBuilt.person) {
+      return false;
     }
+
+    return hasPendingChanges(
+      this.tables.person.getData(),
+      this.getDraftNote(document.activeElement),
+    );
   }
 
   // Closes the note editor, if open, so its text is written to the table.
@@ -353,8 +374,7 @@ export class PersonEditorView {
     }
   }
 
-  // `draftNote` ({ referentUuid, text }) is a note still being typed; it takes
-  // the place of that row's stored note.
+  // `draftNote` is a note still being typed (see hasPendingChanges)
   updateChangeControllersVisibility(draftNote = null) {
     // lazy-resolve the controller element in case DOM wasn't present at construction time
     if (!this.personTableChangeControllers) {
@@ -376,19 +396,7 @@ export class PersonEditorView {
       rows = personTable.getData() ?? [];
     }
 
-    const hasPending = rows.some((r) => {
-      const status = r?.membershipStatus ?? "existing";
-      const note =
-        draftNote && r?.referent_uuid === draftNote.referentUuid
-          ? draftNote.text
-          : r?.notes;
-
-      return (
-        status === "added" ||
-        status === "removed" ||
-        (typeof note === "string" && note.trim() !== "")
-      );
-    });
+    const hasPending = hasPendingChanges(rows, draftNote);
     // record that the function ran (useful for runtime checks in tests/dev)
     try {
       this._lastChangeControllerUpdate = { when: Date.now(), hasPending };

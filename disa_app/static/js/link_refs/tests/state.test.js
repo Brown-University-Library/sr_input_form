@@ -6,6 +6,7 @@ import {
   selectPersonAndOpenEditor,
   resetToActionView,
   loadInitialData,
+  hasPendingChanges,
 } from "../state.js";
 import { VIEW_KEYS } from "../constants.js";
 
@@ -94,4 +95,31 @@ test("setSelectedPerson clears pending changes when selecting another person", (
   assertDeepEqual(next.pendingAdds, []);
   assertDeepEqual(next.pendingRemoves, []);
   assertEqual(next.notes, "");
+});
+
+test("hasPendingChanges detects added, removed and annotated referents", () => {
+  const row = { referent_uuid: "a", membershipStatus: "existing" };
+
+  assertEqual(hasPendingChanges([]), false);
+  assertEqual(hasPendingChanges([row, { ...row, notes: "  " }]), false);
+  assertEqual(hasPendingChanges([{ ...row, notes: "x" }]), true);
+  assertEqual(hasPendingChanges([{ ...row, membershipStatus: "added" }]), true);
+  assertEqual(
+    hasPendingChanges([{ ...row, membershipStatus: "removed" }]),
+    true,
+  );
+});
+
+test("hasPendingChanges uses a note still being typed instead of the stored one", () => {
+  const rows = [{ referent_uuid: "a", notes: "stored" }];
+
+  assertEqual(hasPendingChanges(rows, { referentUuid: "a", text: "" }), false);
+  assertEqual(hasPendingChanges(rows, { referentUuid: "b", text: "" }), true);
+  assertEqual(
+    hasPendingChanges([{ referent_uuid: "a" }], {
+      referentUuid: "a",
+      text: "draft",
+    }),
+    true,
+  );
 });

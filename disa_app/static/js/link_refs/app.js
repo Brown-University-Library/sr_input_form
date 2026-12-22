@@ -20,6 +20,11 @@ import { loadReferentData, normalizePeopleGroups } from "./api/referentApi.js";
 import { buildLocationUrl, parseLocation } from "./utils/location.js";
 import { formatUuid } from "./utils/uuid.js";
 
+const DISCARD_CHANGES_MESSAGE =
+  "Discard unsaved changes?\n\n" +
+  "Your changes to this Person haven't been saved. " +
+  "Press OK to discard them, or Cancel to keep editing.";
+
 export class LinkRefsApp {
   constructor({ rootDocument = document } = {}) {
     this.document = rootDocument;
@@ -27,6 +32,13 @@ export class LinkRefsApp {
 
     // Counts screen changes, so a slow save can tell if the user has moved on
     this.navigationCount = 0;
+
+    // The navigationCount of the editor whose changes are being saved, if any
+    this.savingNavigationCount = null;
+
+    // Position of the current entry among this page's history entries; lets
+    // handlePopState() undo a Back/Forward of any distance
+    this.historyIndex = 0;
 
     this.views = {
       actionChooser: new ActionChooserView(),
@@ -136,6 +148,7 @@ export class LinkRefsApp {
         // them there rather than reopening this Person.
         const navigationCount = this.navigationCount;
         const isStillHere = () => this.navigationCount === navigationCount;
+        this.savingNavigationCount = navigationCount;
 
         // Submit payload to API and handle response
 
@@ -164,6 +177,9 @@ export class LinkRefsApp {
           this.state = setError(this.state, error);
           console.error(error);
         } finally {
+          if (this.savingNavigationCount === navigationCount) {
+            this.savingNavigationCount = null;
+          }
           this.state = setLoading(this.state, false);
           // Re-rendering an editor the user has since opened would disturb it
           if (
@@ -190,6 +206,13 @@ export class LinkRefsApp {
   async boot() {
     this.bindEvents();
     window.addEventListener("popstate", () => this.handlePopState());
+    window.addEventListener("beforeunload", (event) =>
+      this.handleBeforeUnload(event),
+    );
+
+    // Reloading the page keeps the entry's index
+    this.historyIndex = window.history.state?.index ?? 0;
+    window.history.replaceState({ index: this.historyIndex }, "");
 
     this.state = setLoading(this.state, true);
 
@@ -220,10 +243,16 @@ export class LinkRefsApp {
   }
 
   // Goes to a screen in response to a user action, adding a history entry.
+  // Does nothing if the user chooses to keep editing unsaved changes.
   navigateTo(location) {
+    if (!this.confirmLeavingEditor()) {
+      return;
+    }
+
     const url = buildLocationUrl(window.location.href, location);
     if (url !== window.location.href) {
-      window.history.pushState({}, "", url);
+      this.historyIndex += 1;
+      window.history.pushState({ index: this.historyIndex }, "", url);
     }
     this.showLocation(location);
   }
@@ -231,7 +260,7 @@ export class LinkRefsApp {
   // Updates the URL of the current history entry without adding a new one.
   replaceUrl(location) {
     window.history.replaceState(
-      {},
+      { index: this.historyIndex },
       "",
       buildLocationUrl(window.location.href, location),
     );
@@ -239,13 +268,50 @@ export class LinkRefsApp {
 
   // Back/Forward: the browser has already changed the URL, so just show it.
   handlePopState() {
-    if (!this.state.peopleData) {
-      return; // still loading; boot() shows the current URL when it's done
+    const previousIndex = this.historyIndex;
+    const newIndex = window.history.state?.index ?? previousIndex - 1;
+    const location = parseLocation(window.location.href);
+
+    // While loading, boot() shows the current URL when it's done
+    const needsShowing = this.state.peopleData && !this.isShowing(location);
+
+    if (needsShowing && !this.confirmLeavingEditor()) {
+      // Back/Forward can't be cancelled, so return to the editor's own entry.
+      // This fires popstate again, but the editor is already showing.
+      window.history.go(previousIndex - newIndex);
+      return;
     }
 
-    const location = parseLocation(window.location.href);
-    if (!this.isShowing(location)) {
+    this.historyIndex = newIndex;
+    if (needsShowing) {
       this.showLocation(location);
+    }
+  }
+
+  hasUnsavedChanges() {
+    return (
+      this.state.currentView === VIEW_KEYS.EDIT_PERSON &&
+      this.views.personEditor.hasUnsavedChanges()
+    );
+  }
+
+  // Returns false if there are unsaved changes that the user wants to keep.
+  confirmLeavingEditor() {
+    const isSaving = this.savingNavigationCount === this.navigationCount;
+    return (
+      isSaving ||
+      !this.hasUnsavedChanges() ||
+      window.confirm(DISCARD_CHANGES_MESSAGE)
+    );
+  }
+
+  // Closing or reloading the tab, or following a link to another page: the
+  // browser shows its own warning. Also applies during a save, which leaving
+  // the page could interrupt.
+  handleBeforeUnload(event) {
+    if (this.hasUnsavedChanges()) {
+      event.preventDefault();
+      event.returnValue = true; // needed by older browsers
     }
   }
 

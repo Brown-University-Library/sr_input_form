@@ -77,6 +77,8 @@ Each screen has its own URL, translated by `utils/location.js`. In `app.js`:
 - `showLocation(location)` only shows the screen; it is used for Back/Forward and on page load,
 - `replaceUrl(location)` updates the current entry, e.g. once a new Person has been saved and has a UUID.
 
+Leaving the editor with unsaved changes asks for confirmation first (`confirmLeavingEditor()`). Back and Forward can't be cancelled, so choosing to keep editing returns to the editor's history entry; each entry stores an `index` to make that possible.
+
 ## API layer
 
 The API code is in `api/personApi.js`.
