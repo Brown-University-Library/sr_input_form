@@ -252,9 +252,10 @@ export class PersonEditorView {
       return shortValue.length <= 6 ? value : `${shortValue.slice(0, 6)}…`;
     };
 
-    if (this.personUuidElem && state.selectedPersonUuid) {
+    // Empty for a new Person, which has no UUID until it is saved
+    if (this.personUuidElem) {
       this.personUuidElem.textContent = truncateUuid(state.selectedPersonUuid);
-      this.personUuidElem.setAttribute("title", state.selectedPersonUuid);
+      this.personUuidElem.setAttribute("title", state.selectedPersonUuid ?? "");
     }
 
     const isActive = state.currentView === "edit-person";

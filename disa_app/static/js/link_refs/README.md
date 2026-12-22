@@ -69,6 +69,14 @@ The `LinkRefsApp` in `app.js` is the orchestration layer. It:
 
 This is the controller for the mini-application.
 
+## URLs and the Back button
+
+Each screen has its own URL, translated by `utils/location.js`. In `app.js`:
+
+- `navigateTo(location)` is for user actions: it adds a history entry, then shows the screen,
+- `showLocation(location)` only shows the screen; it is used for Back/Forward and on page load,
+- `replaceUrl(location)` updates the current entry, e.g. once a new Person has been saved and has a UUID.
+
 ## API layer
 
 The API code is in `api/personApi.js`.

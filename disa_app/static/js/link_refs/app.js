@@ -17,11 +17,16 @@ import {
   savePersonChanges,
 } from "./api/personApi.js";
 import { loadReferentData, normalizePeopleGroups } from "./api/referentApi.js";
+import { buildLocationUrl, parseLocation } from "./utils/location.js";
+import { formatUuid } from "./utils/uuid.js";
 
 export class LinkRefsApp {
   constructor({ rootDocument = document } = {}) {
     this.document = rootDocument;
     this.state = createInitialState();
+
+    // Counts screen changes, so a slow save can tell if the user has moved on
+    this.navigationCount = 0;
 
     this.views = {
       actionChooser: new ActionChooserView(),
@@ -32,25 +37,20 @@ export class LinkRefsApp {
 
   bindEvents() {
     this.views.actionChooser.bindEvents({
-      // onCreateNewPerson: () => this.goTo(VIEW_KEYS.CREATE_PERSON),
       onCreateNewPerson: () => {
-        const personUuid = null; // New person has no UUID yet
-        this.state = selectPersonAndOpenEditor(this.state, personUuid);
-        this.goTo(VIEW_KEYS.EDIT_PERSON); // goTo() also renders
+        this.navigateTo({ view: VIEW_KEYS.EDIT_PERSON }); // no UUID yet
       },
-      onSelectExistingPerson: () => this.goTo(VIEW_KEYS.SELECT_PERSON),
+      onSelectExistingPerson: () =>
+        this.navigateTo({ view: VIEW_KEYS.SELECT_PERSON }),
     });
 
     this.views.personSelector.bindEvents({
       onPersonSelected: (personUuid) => {
-        this.state = selectPersonAndOpenEditor(this.state, personUuid);
-        this.goTo(VIEW_KEYS.EDIT_PERSON); // goTo() also renders
+        this.navigateTo({ view: VIEW_KEYS.EDIT_PERSON, personUuid });
       },
 
       onCreateNewPerson: () => {
-        const personUuid = null; // New person has no UUID yet
-        this.state = selectPersonAndOpenEditor(this.state, personUuid);
-        this.goTo(VIEW_KEYS.EDIT_PERSON); // goTo() also renders
+        this.navigateTo({ view: VIEW_KEYS.EDIT_PERSON }); // no UUID yet
       },
     });
 
@@ -58,13 +58,11 @@ export class LinkRefsApp {
       // Called when user clicks "Change Person" button in the Person Editor view
 
       onChangePerson: () => {
-        this.goTo(VIEW_KEYS.SELECT_PERSON);
+        this.navigateTo({ view: VIEW_KEYS.SELECT_PERSON });
       },
 
       onCreateNewPerson: () => {
-        const personUuid = null; // New person has no UUID yet
-        this.state = selectPersonAndOpenEditor(this.state, personUuid);
-        this.goTo(VIEW_KEYS.EDIT_PERSON); // goTo() also renders
+        this.navigateTo({ view: VIEW_KEYS.EDIT_PERSON }); // no UUID yet
       },
 
       onPersonDataChanged: (rows = []) => {
@@ -134,6 +132,11 @@ export class LinkRefsApp {
         this.state = setLoading(this.state, true);
         this.render();
 
+        // If the user goes to another screen before the save finishes, leave
+        // them there rather than reopening this Person.
+        const navigationCount = this.navigationCount;
+        const isStillHere = () => this.navigationCount === navigationCount;
+
         // Submit payload to API and handle response
 
         try {
@@ -151,15 +154,24 @@ export class LinkRefsApp {
             referentData: referents,
           });
 
-          this.state = selectPersonAndOpenEditor(this.state, personUuid);
-
-          this.render();
+          if (isStillHere()) {
+            this.state = selectPersonAndOpenEditor(this.state, personUuid);
+            // A new Person now has a UUID: replace the "new Person" history
+            // entry so that Back doesn't return to an empty form.
+            this.replaceUrl({ view: VIEW_KEYS.EDIT_PERSON, personUuid });
+          }
         } catch (error) {
           this.state = setError(this.state, error);
           console.error(error);
         } finally {
           this.state = setLoading(this.state, false);
-          this.render();
+          // Re-rendering an editor the user has since opened would disturb it
+          if (
+            isStillHere() ||
+            this.state.currentView !== VIEW_KEYS.EDIT_PERSON
+          ) {
+            this.render();
+          }
         }
       },
 
@@ -177,8 +189,15 @@ export class LinkRefsApp {
 
   async boot() {
     this.bindEvents();
+    window.addEventListener("popstate", () => this.handlePopState());
+
     this.state = setLoading(this.state, true);
-    this.render();
+
+    // When the URL points to another screen, wait for the data to show it
+    // instead of briefly showing the opening screen.
+    if (parseLocation(window.location.href).view === VIEW_KEYS.SELECT_ACTION) {
+      this.render();
+    }
 
     try {
       const [people, referents] = await Promise.all([
@@ -192,27 +211,75 @@ export class LinkRefsApp {
         referentData: referents,
       });
 
-      this.render();
+      this.showLocation(parseLocation(window.location.href));
     } catch (error) {
-      this.state = setError(this.state, error);
+      this.state = setLoading(setError(this.state, error), false);
       console.error(error);
-      this.render();
-    } finally {
-      this.state = setLoading(this.state, false);
       this.render();
     }
   }
 
-  goTo(viewName) {
-    this.state = setCurrentView(this.state, viewName);
-    console.log("Navigating to view:", viewName);
+  // Goes to a screen in response to a user action, adding a history entry.
+  navigateTo(location) {
+    const url = buildLocationUrl(window.location.href, location);
+    if (url !== window.location.href) {
+      window.history.pushState({}, "", url);
+    }
+    this.showLocation(location);
+  }
 
-    // update URL to include current view (e.g., ?view=select-person)
-    const url = new URL(window.location);
-    url.searchParams.set("view", viewName);
-    window.history.replaceState({}, "", url);
+  // Updates the URL of the current history entry without adding a new one.
+  replaceUrl(location) {
+    window.history.replaceState(
+      {},
+      "",
+      buildLocationUrl(window.location.href, location),
+    );
+  }
+
+  // Back/Forward: the browser has already changed the URL, so just show it.
+  handlePopState() {
+    if (!this.state.peopleData) {
+      return; // still loading; boot() shows the current URL when it's done
+    }
+
+    const location = parseLocation(window.location.href);
+    if (!this.isShowing(location)) {
+      this.showLocation(location);
+    }
+  }
+
+  isShowing({ view, personUuid }) {
+    return (
+      view === this.state.currentView &&
+      (view !== VIEW_KEYS.EDIT_PERSON ||
+        personUuid === this.state.selectedPersonUuid)
+    );
+  }
+
+  // Shows a screen without adding a history entry.
+  showLocation({ view, personUuid = null }) {
+    this.navigationCount += 1;
+
+    if (view !== VIEW_KEYS.EDIT_PERSON) {
+      this.state = setCurrentView(this.state, view);
+    } else if (personUuid && !this.hasPerson(personUuid)) {
+      // e.g. an old link to a Person since merged into another
+      console.warn("No such Person:", personUuid);
+      this.state = setCurrentView(this.state, VIEW_KEYS.SELECT_PERSON);
+      this.replaceUrl({ view: VIEW_KEYS.SELECT_PERSON });
+    } else {
+      this.state = selectPersonAndOpenEditor(this.state, personUuid);
+    }
 
     this.render();
+  }
+
+  hasPerson(personUuid) {
+    const uuid = formatUuid(personUuid);
+    return (this.state.peopleData ?? []).some(
+      (row) => row.person_uuid === uuid,
+    );
   }
 
   render() {
