@@ -139,7 +139,10 @@ function formatResearcherLogDetails(logJson) {
         <p>${noteHTML}</p>
       </li>`;
   }).join("");
-  return `<ul>${logHTML}</ul>`;
+  // Tabulator closes its popups on Escape; the hint just tells the user so.
+  return `
+    <p class="text-muted small text-end mb-1">Press Esc to close</p>
+    <ul>${logHTML}</ul>`;
 }
 
 
