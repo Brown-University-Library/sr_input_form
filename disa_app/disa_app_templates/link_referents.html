@@ -98,7 +98,10 @@
             Person
           </div>
           <div class="card-body">
-            <div id="person-table"></div>
+            {# Own wrapper: Tabulator redraws (closing any open note editor) when its parent resizes, as when the buttons below appear #}
+            <div>
+              <div id="person-table"></div>
+            </div>
             <div id="person-table-change-controllers" style="display:none">
               <button
                 class="btn btn-success btn-md"

@@ -43,6 +43,7 @@ export class PersonEditorView {
     this.handleReferentAddClick = this.handleReferentAddClick.bind(this);
     this.handlePersonMembershipClick =
       this.handlePersonMembershipClick.bind(this);
+    this.handleNoteInput = this.handleNoteInput.bind(this);
   }
 
   bindEvents({
@@ -58,14 +59,26 @@ export class PersonEditorView {
     this.handlers.onChangePerson = onChangePerson;
     this.handlers.onCreateNewPerson = onCreateNewPerson;
 
+    // Tabulator only writes a note to the table when its editor closes, so
+    // listen for typing to show Save/Cancel while a note is being entered.
+    this.personTableRoot?.addEventListener("input", this.handleNoteInput);
+
+    // Keep the note editor open while Save/Cancel is being pressed: closing it
+    // can resize the row and move the button before the click registers.
+    this.personTableChangeControllers?.addEventListener("mousedown", (event) =>
+      event.preventDefault(),
+    );
+
     if (this.submitButton) {
       this.submitButton.addEventListener("click", () => {
+        this.commitOpenNote();
         this.handlers.onSaveChanges?.();
       });
     }
 
     if (this.cancelButton) {
       this.cancelButton.addEventListener("click", () => {
+        this.commitOpenNote();
         this.handlers.onCancelChanges?.();
       });
     }
@@ -113,6 +126,30 @@ export class PersonEditorView {
     const rows = this.tables.person.getData() ?? [];
     this.handlers.onPersonDataChanged?.(rows);
     this.updateChangeControllersVisibility();
+  }
+
+  // Called on each keystroke in the person table; ignores the header filters.
+  handleNoteInput(event) {
+    const { target } = event;
+    if (!target.matches("textarea") || !target.closest(".tabulator-row")) {
+      return;
+    }
+
+    const row = this.tables.person?.getRow(target.closest(".tabulator-row"));
+    if (row) {
+      this.updateChangeControllersVisibility({
+        referentUuid: row.getData().referent_uuid,
+        text: target.value,
+      });
+    }
+  }
+
+  // Closes the note editor, if open, so its text is written to the table.
+  commitOpenNote() {
+    const active = document.activeElement;
+    if (active?.matches("textarea") && this.personTableRoot?.contains(active)) {
+      active.blur();
+    }
   }
 
   handleReferentAddClick(event, cell) {
@@ -291,6 +328,10 @@ export class PersonEditorView {
         this.tables.person.on("cellEdited", () =>
           this.notifyPersonDataChanged(),
         );
+        // e.g. Escape pressed: the typed text is discarded, so re-check
+        this.tables.person.on("cellEditCancelled", () =>
+          this.updateChangeControllersVisibility(),
+        );
       }
 
       this.watchTableBuilt("person");
@@ -311,7 +352,9 @@ export class PersonEditorView {
     }
   }
 
-  updateChangeControllersVisibility() {
+  // `draftNote` ({ referentUuid, text }) is a note still being typed; it takes
+  // the place of that row's stored note.
+  updateChangeControllersVisibility(draftNote = null) {
     // lazy-resolve the controller element in case DOM wasn't present at construction time
     if (!this.personTableChangeControllers) {
       // prefer direct document lookup to avoid any scoping surprises
@@ -332,12 +375,19 @@ export class PersonEditorView {
       rows = personTable.getData() ?? [];
     }
 
-    const hasPending = rows.some(
-      (r) =>
-        (r?.membershipStatus ?? "existing") === "added" ||
-        (r?.membershipStatus ?? "existing") === "removed" ||
-        (typeof r?.notes === "string" && r.notes.trim() !== ""),
-    );
+    const hasPending = rows.some((r) => {
+      const status = r?.membershipStatus ?? "existing";
+      const note =
+        draftNote && r?.referent_uuid === draftNote.referentUuid
+          ? draftNote.text
+          : r?.notes;
+
+      return (
+        status === "added" ||
+        status === "removed" ||
+        (typeof note === "string" && note.trim() !== "")
+      );
+    });
     // record that the function ran (useful for runtime checks in tests/dev)
     try {
       this._lastChangeControllerUpdate = { when: Date.now(), hasPending };
